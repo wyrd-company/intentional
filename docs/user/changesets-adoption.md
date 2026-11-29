@@ -88,7 +88,9 @@ scripts, and tests are reported with exact locations; Intentional verifies the
 edits but does not rewrite those files.
 
 After committing the takeover changes, inspect version authority and establish
-any missing baselines:
+any missing baselines. See
+[Establish a missing baseline](https://wyrd.foo/docs/intentional/initialization#establish-a-missing-baseline)
+for which refs to push and what to check before pushing a baseline tag.
 
 ```console
 intentional status
