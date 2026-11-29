@@ -145,7 +145,11 @@ intentional check
 `status` lists pending intents, tag-derived current versions, projected next
 versions, suspended release blockers, manifest drift, tag-record issues, and
 missing baselines. A drift row names the projection file by its path from the
-repository root.
+repository root. The current version comes from tags on the first-parent
+history. When integrating work with a release branch that has advanced, start
+the merge from that branch so its head is the first parent. Confirm that
+`status` shows the expected latest release before planning.
+
 `check` validates configuration, intents, tag records, baselines, committed
 projection versions, and deterministic planning for continuous integration.
 Drift on a `committed` projection fails `check`: each finding names the

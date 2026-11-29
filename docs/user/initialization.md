@@ -240,10 +240,14 @@ without an existing matching tag also need explicit versions, using
 `--version workspace/release=0.1.0`. Repeat `--version` for multiple streams.
 Do not combine `--baseline` with `--plan` or `--channel`.
 
-Baselines create local annotated tags at the current commit. Preview their
-targets before creating them; the surrounding workflow owns pushing tags and
-any automation that push triggers. Finish with `intentional status` and
-`intentional check` to verify version authority.
+Baselines create local annotated tags at the checked-out commit. Make sure
+that commit contains `.intentional/config.yml` so the baseline can be verified
+from Git history. Preview the targets before creating them.
+
+The surrounding release workflow owns tag pushes. Push the exact release
+refs when publishing a release. Before pushing a baseline, check the remote's
+tag triggers because a baseline can match a publication trigger. Finish with
+`intentional status` and `intentional check` to verify version authority.
 
 ## Adopt a Changesets repository
 
