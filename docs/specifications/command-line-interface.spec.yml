@@ -267,6 +267,13 @@ commands:
         recomputed over all of them. Its changelog section is replaced and
         only the pending intent files are deleted. plan and status show the
         same folded release. With no pending intent, nothing is applied.
+      - >-
+        A pending intent that reuses the id of an intent the waiting release
+        consumed, with other content, fails apply, plan, and check with
+        `intent-id-reused`. Apply with pending intents fails with
+        `release-awaits-tags` while a channel release would replace a final
+        release that waits for its tags, or while a release lacks the primary
+        tags of some of its Release Units; a channel plan fails the same way.
   - name: stamp
     summary: Write computed versions into injected projections.
     mode: non-interactive

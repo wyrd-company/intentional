@@ -41,8 +41,10 @@ proposed-design:
     An applied final release waits for its tags until they establish it. It
     is found by walking first parents back from HEAD, stopping at a commit
     that a final-version primary tag marks: the first commit that removes
-    Change Intents also rewrites the changelog of a Release Unit to lead with
-    a final version, and HEAD still leads with that version. Because its
+    Change Intents and rewrites the changelog of a Release Unit to lead with
+    a final version, and HEAD still leads with that version. A commit that
+    removes intents without rewriting a changelog withdraws them and is
+    passed over. Because its
     intents are not yet consumed, a final plan made while it waits and while
     any intent is pending folds the pending intents into it: the plan covers
     the intents the waiting release removed, including those of any waiting
@@ -54,8 +56,21 @@ proposed-design:
     release's commit was omitted by it, as when a release branch lands on top
     of a change that merged after the branch was built. `tag` and `check`
     refuse that state with `release-omits-intent` until a fold consumes the
-    intent. Intentional 0.5.0 and earlier replaced the waiting release's
-    section instead; verification rebuilds their releases that way.
+    intent. A pending intent that reuses the id of an intent the waiting
+    release removed, with other content, is refused with `intent-id-reused`,
+    since a fold would drop one of them. `apply` refuses with
+    `release-awaits-tags`, and a channel plan likewise, while a release would
+    be replaced before its tags establish it: a channel release over a
+    waiting final release, or any release over a release that some of its
+    Release Units' primary tags establish while HEAD still leads another of
+    its Release Units with a version whose primary tag is missing. Its
+    remaining tags are created at its commit first. Intentional 0.5.0 and
+    earlier replaced the waiting release's section instead. Verification of a
+    record whose producing version is earlier than 0.5.0 rebuilds the
+    replacing way, and of a later one the folding way; a 0.5.0 record is
+    rebuilt the replacing way first and the folding way second, because
+    builds of the fold made before its release also carry 0.5.0. Tagging
+    with a sealed plan selects the same way by the plan's generator.
 
   release-identity: >-
     Release identity binds the plan digest, producing Intentional version, source

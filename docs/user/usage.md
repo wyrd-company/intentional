@@ -286,6 +286,21 @@ intentional tag --plan release-plan.json
 An intent added after the release commit does not block its tag; it waits for
 the next release unless `apply` runs again first.
 
+A fold keeps every entry, so `apply` refuses where folding would lose one:
+
+- A pending intent that reuses the id of an intent the waiting release
+  consumed, with other content, fails with `intent-id-reused`. Rename the
+  pending intent file.
+- A channel `plan` or `apply` while a final release waits for its tag fails
+  with `release-awaits-tags`. Tag the waiting release first.
+- `apply` while a release has only part of its tags, such as a tag that waits
+  for the `after-publication` phase, fails with `release-awaits-tags`, naming
+  the release commit and the missing tags. Check out that commit, finish its
+  tags with `intentional tag`, and apply again.
+
+Withdrawing a pending intent by deleting its file does not hide a waiting
+release.
+
 ## Verify a release
 
 Follow the [release verification guide](https://wyrd.foo/docs/intentional/release-verification)
