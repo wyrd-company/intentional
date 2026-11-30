@@ -781,6 +781,21 @@ fn shares_ecosystem(config: &Config, left: &str, right: &str) -> bool {
         })
 }
 
+/// The group heading of each bump in a changelog section, in section order.
+const CHANGELOG_GROUPS: [(Bump, &str); 3] = [
+    (Bump::Major, "Breaking"),
+    (Bump::Minor, "Features"),
+    (Bump::Patch, "Fixes"),
+];
+
+/// The heading of the changelog section group that lists entries of `bump`.
+pub(crate) fn changelog_group(bump: Bump) -> Option<&'static str> {
+    CHANGELOG_GROUPS
+        .iter()
+        .find(|(group, _)| *group == bump)
+        .map(|(_, heading)| *heading)
+}
+
 /// Render one deterministic CommonMark changelog section. A graduating
 /// release states the graduation before its entries.
 pub fn render_changelog_section(
@@ -792,11 +807,7 @@ pub fn render_changelog_section(
     if graduates {
         output.push_str("\nGraduates from `0.x` to `1.0.0`.\n");
     }
-    for (bump, heading) in [
-        (Bump::Major, "Breaking"),
-        (Bump::Minor, "Features"),
-        (Bump::Patch, "Fixes"),
-    ] {
+    for (bump, heading) in CHANGELOG_GROUPS {
         let matching = entries
             .iter()
             .filter(|entry| entry.bump == bump)

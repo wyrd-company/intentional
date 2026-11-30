@@ -12,7 +12,7 @@
 use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::intent::{Intent, INTENTS_PATH};
-use crate::plan::render_changelog_entry;
+use crate::plan::{changelog_group, render_changelog_entry};
 use crate::tag::{changelog_version_at, deleted_intents_between, render_tag};
 use crate::version::VersionRepository;
 use semver::Version;
@@ -54,10 +54,10 @@ impl WaitingRelease {
     /// back from `commit` and stopping at a commit in `boundaries`, the
     /// version commit is the first that removes intents and rewrites the
     /// changelog of a Release Unit to lead with a final version that no
-    /// primary tag established before it, with the entry of a removed intent
-    /// in that version's section. It consumed the removed intents with an
-    /// entry there; a commit that only withdraws intents, even while it edits
-    /// a changelog, is passed over. The release waits when `commit` still leads with a
+    /// primary tag established before it. A commit that keeps the version its
+    /// parent already led with consumed the removed intents only when it
+    /// added the entry of one of them; a commit that only withdraws intents,
+    /// even while it edits a changelog section, is passed over. The release waits when `commit` still leads with a
     /// version that commit applied. A release whose source is itself a
     /// waiting release folded it, so its consumed intents include that
     /// release's, and the versions it left in place stay the release's.
@@ -102,7 +102,7 @@ impl WaitingRelease {
             if !deleted.is_empty() {
                 let applied = applied_versions(repository, config, &parent, &release)?;
                 if !applied.is_empty() {
-                    let deleted = applied_intents(&release, config, &applied, deleted)?;
+                    let deleted = applied_intents(&parent, &release, config, &applied, deleted)?;
                     if !deleted.is_empty() {
                         break (parent, deleted, applied);
                     }
@@ -376,40 +376,84 @@ pub(crate) fn merge_intents(first: Vec<Intent>, second: Vec<Intent>) -> Vec<Inte
     merged.into_values().collect()
 }
 
-/// The `deleted` intent files that `release` applied: those with an entry,
-/// as `apply` renders it, in the leading section of the changelog of a
-/// Release Unit they claim among `applied`. An intent file that does not
-/// parse was not applied.
+/// The `deleted` intent files that `release` consumed. A commit that leads
+/// the changelog of a Release Unit among `applied` with a version `parent`
+/// did not lead it with applied a release, which consumed every one. A
+/// commit that only rewrites the section of the versions `parent` already
+/// led with folded intents into that waiting release when it added the entry
+/// of one of them, as `apply` renders it in its bump's group; otherwise it
+/// withdrew them while editing that section, and consumed none.
 fn applied_intents(
+    parent: &gix::Commit<'_>,
     release: &gix::Commit<'_>,
     config: &Config,
     applied: &[(String, Version)],
     deleted: Vec<(PathBuf, Vec<u8>)>,
 ) -> Result<Vec<(PathBuf, Vec<u8>)>> {
-    let mut sections = BTreeMap::new();
-    for (id, _) in applied {
+    let mut added = BTreeMap::new();
+    for (id, version) in applied {
         let changelog = changelog_path(&config.release_units[id].path);
-        if let Some(section) = leading_section_at(release, &changelog)? {
-            sections.insert(id.as_str(), section);
+        if changelog_version_at(parent, &changelog)? != Some(version.to_string()) {
+            return Ok(deleted);
         }
+        let before = leading_section_at(parent, &changelog)?.unwrap_or_default();
+        let after = leading_section_at(release, &changelog)?.unwrap_or_default();
+        let mut entries = section_entries(&after);
+        for entry in section_entries(&before) {
+            if let Some(index) = entries.iter().position(|kept| *kept == entry) {
+                entries.swap_remove(index);
+            }
+        }
+        added.insert(id.as_str(), entries);
     }
-    Ok(deleted
-        .into_iter()
-        .filter(|(path, bytes)| {
-            let Some(intent) = std::str::from_utf8(bytes)
-                .ok()
-                .and_then(|text| Intent::parse_unvalidated(path, text).ok())
-            else {
+    let folded = deleted.iter().any(|(path, bytes)| {
+        let Some(intent) = std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| Intent::parse_unvalidated(path, text).ok())
+        else {
+            return false;
+        };
+        let entry = render_changelog_entry(&intent.message);
+        intent.release_units.iter().any(|(id, bump)| {
+            let Some(group) = changelog_group(*bump) else {
                 return false;
             };
-            let entry = render_changelog_entry(&intent.message);
-            intent.release_units.keys().any(|id| {
-                sections
-                    .get(id.as_str())
-                    .is_some_and(|section| section.contains(&entry))
+            added.get(id.as_str()).is_some_and(|entries| {
+                entries
+                    .iter()
+                    .any(|(heading, text)| heading == group && text == entry.trim_end())
             })
         })
-        .collect())
+    });
+    Ok(if folded { deleted } else { Vec::new() })
+}
+
+/// The entries of a changelog `section`: each list item with the heading of
+/// the group it is listed under.
+fn section_entries(section: &str) -> Vec<(String, String)> {
+    let mut entries = Vec::new();
+    let mut group = String::new();
+    let mut current: Option<String> = None;
+    for line in section.split_inclusive('\n') {
+        if line.starts_with("  ") {
+            if let Some(entry) = current.as_mut() {
+                entry.push_str(line);
+                continue;
+            }
+        }
+        if let Some(entry) = current.take() {
+            entries.push((group.clone(), entry.trim_end().to_owned()));
+        }
+        if let Some(heading) = line.strip_prefix("### ") {
+            heading.trim().clone_into(&mut group);
+        } else if line.starts_with("- ") {
+            current = Some(line.to_owned());
+        }
+    }
+    if let Some(entry) = current {
+        entries.push((group, entry.trim_end().to_owned()));
+    }
+    entries
 }
 
 /// The leading release section of the changelog at `path` in `commit`, from

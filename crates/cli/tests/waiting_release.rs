@@ -1038,3 +1038,79 @@ fn tag_refuses_the_plan_of_the_release_its_commit_does_not_materialize() {
             "supplied release plan does not match",
         ));
 }
+
+/// A release whose generated entry was clarified before its version commit
+/// still consumed every intent it removed, so a later fold keeps them all.
+#[test]
+fn a_clarified_entry_in_the_version_commit_keeps_its_intent() {
+    let repo = baselined();
+    repo.plan("plan.json");
+    repo.cli().arg("apply").assert().success();
+    let changelog = repo.read("CHANGELOG.md");
+    repo.write(
+        "CHANGELOG.md",
+        &changelog.replace("- Change A\n", "- Change A, clarified.\n"),
+    );
+    repo.commit("release 1.3.0 with a clarified entry");
+    repo.intent("change-c", "patch", "Change C");
+
+    let (_, plan) = repo.apply_release("folded-plan.json", "release 1.3.0 with change C");
+    assert_eq!(plan["release_units"][0]["new_version"], "1.3.0");
+    assert_eq!(
+        plan["release_units"][0]["contributing_intent_ids"],
+        serde_json::json!(["change-a", "change-b", "change-c"])
+    );
+    repo.cli().arg("tag").assert().success();
+    repo.verify("sample@1.3.0");
+}
+
+/// A withdrawn intent whose prose matches an entry the waiting section
+/// already lists, in another group, is still withdrawn.
+#[test]
+fn a_withdrawn_intent_matching_an_existing_entry_is_not_folded() {
+    let repo = baselined();
+    repo.apply_release("plan.json", "release 1.3.0");
+    repo.intent("change-x", "major", "Change A");
+    fs::remove_file(repo.root.join(".intentional/intents/change-x.md")).expect("withdraw");
+    let changelog = repo.read("CHANGELOG.md");
+    repo.write(
+        "CHANGELOG.md",
+        &changelog.replace("- Change A\n", "- Change A\n- A note added by hand.\n"),
+    );
+    repo.commit("withdraw change X and add a note");
+    repo.intent("change-c", "patch", "Change C");
+
+    let (_, plan) = repo.apply_release("folded-plan.json", "release 1.3.0 with change C");
+    assert_eq!(plan["release_units"][0]["new_version"], "1.3.0");
+    assert_eq!(
+        plan["release_units"][0]["contributing_intent_ids"],
+        serde_json::json!(["change-a", "change-b", "change-c"])
+    );
+    assert!(!repo.read("CHANGELOG.md").contains("### Breaking"));
+}
+
+/// When folding and replacing cover different intents and the release
+/// commit materializes neither, `tag --plan` authorizes neither plan.
+#[test]
+fn tag_refuses_a_plan_when_the_commit_materializes_neither_rebuild() {
+    let (repo, _) = raced("minor");
+    let replacing = replacing_plan(&repo);
+    let (folding, _) = repo.plan("folded-plan.json");
+    repo.cli().arg("apply").assert().success();
+    let changelog = repo.read("CHANGELOG.md");
+    repo.write(
+        "CHANGELOG.md",
+        &changelog.replace("- Change A\n", "- Change A, clarified.\n"),
+    );
+    repo.commit("release 1.3.0 with change C and a clarified entry");
+    for plan in [&replacing, &folding] {
+        repo.cli()
+            .args(["tag", "--plan"])
+            .arg(plan)
+            .assert()
+            .code(1)
+            .stderr(predicate::str::contains(
+                "supplied release plan cannot be matched to the release commit",
+            ));
+    }
+}

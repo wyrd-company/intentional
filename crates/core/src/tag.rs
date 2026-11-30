@@ -711,9 +711,12 @@ fn supplied_release_plan(
                 .iter()
                 .any(|(_, inputs)| inputs.0.len() != candidates[0].1 .0.len())
             {
-                if let Some(fold) = materialized_fold(&repository, &candidates[0].1, channel)? {
-                    candidates.retain(|(candidate, _)| *candidate == fold);
-                }
+                let Some(fold) = materialized_fold(&repository, &candidates[0].1, channel)? else {
+                    return Err(Error::Validation(
+                        "supplied release plan cannot be matched to the release commit: folding and replacing the release waiting for its tags cover different intents, and the commit materializes neither; restore the changelog and projections `intentional apply` wrote".to_owned(),
+                    ));
+                };
+                candidates.retain(|(candidate, _)| *candidate == fold);
             }
             let mut matched = false;
             for (_, (intents, source)) in candidates {
