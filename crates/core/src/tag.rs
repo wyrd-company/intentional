@@ -5,14 +5,17 @@
 
 //! Annotated tag records and baseline establishment.
 
+use crate::apply::ApplyResult;
 use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::intent::Intent;
+use crate::materialize::Checkout;
 use crate::model::{Adapter, ProjectionMode, TagPhase};
 use crate::ownership::check_physical_ownership;
 use crate::plan::{Generator, PlanSource, ReleasePlan};
 use crate::status::read_projection_version;
 use crate::tag_record::{baseline_digest, TagRecord};
+use crate::verify::materialization_differences;
 use crate::version::VersionRepository;
 use crate::waiting::{fold_semantics, merge_intents, release_boundaries, WaitingRelease};
 use crate::workspace_files::{contained, read_contained};
@@ -302,7 +305,7 @@ pub(crate) fn refuse_omitted_intents(root: &Path, config: &Config) -> Result<()>
     };
     let repository = gix::discover(root)
         .map_err(|error| Error::Git(format!("failed to discover repository: {error}")))?;
-    let omitted = waiting.omitted(&repository, config, &Intent::load_all(root, config)?)?;
+    let omitted = waiting.omitted(&repository, &Intent::load_all(root, config)?)?;
     if omitted.is_empty() {
         return Ok(());
     }
@@ -791,7 +794,7 @@ fn recovered_release_plan(
 ) -> Result<ReleasePlan> {
     let repository = gix::discover(root)
         .map_err(|error| Error::Git(format!("failed to discover repository: {error}")))?;
-    let (intents, source) = release_inputs(root, config, &repository, versions, channel, true)?;
+    let (intents, source) = recovered_inputs(root, config, &repository, versions, channel)?;
     let partial_digest = existing_head_release_digest(&repository, config)?;
     let excluded_target = match &partial_digest {
         Some(_) => Some(
@@ -822,6 +825,47 @@ fn recovered_release_plan(
     verify_plan_release_unit_versions(versions, &plan)?;
     verify_materialized_release(root, config, &plan)?;
     Ok(plan)
+}
+
+/// The intents and source of the release at HEAD, recovered without its
+/// plan. A final release folds the waiting release beneath it, unless HEAD
+/// materializes the release that replaced it instead, as Intentional 0.5.0
+/// and earlier applied it; then that release is the one to tag.
+fn recovered_inputs(
+    root: &Path,
+    config: &Config,
+    repository: &gix::Repository,
+    versions: &BTreeMap<String, String>,
+    channel: Option<&str>,
+) -> Result<(Vec<Intent>, Option<PlanSource>)> {
+    let folded = release_inputs(root, config, repository, versions, channel, true)?;
+    if channel.is_some() {
+        return Ok(folded);
+    }
+    let replaced = release_inputs(root, config, repository, versions, channel, false)?;
+    if folded.0.len() == replaced.0.len() {
+        return Ok(folded);
+    }
+    let Some(source) = &folded.1 else {
+        return Ok(folded);
+    };
+    let source = gix::ObjectId::from_hex(source.commit.as_bytes()).map_err(|error| {
+        Error::Git(format!("invalid release source {}: {error}", source.commit))
+    })?;
+    let head = repository
+        .head_id()
+        .map_err(|error| Error::Git(format!("failed to resolve HEAD: {error}")))?
+        .detach();
+    let checkout = Checkout::of(repository, source)?;
+    for (fold, inputs) in [(true, &folded), (false, &replaced)] {
+        let Ok(apply) = ApplyResult::build_released(checkout.root(), channel, fold) else {
+            continue;
+        };
+        if materialization_differences(repository, head, &apply)?.is_empty() {
+            return Ok(inputs.clone());
+        }
+    }
+    Ok(folded)
 }
 
 /// The intents and source a release commit was planned from. The release

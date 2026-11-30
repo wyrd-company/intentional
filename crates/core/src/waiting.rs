@@ -15,7 +15,7 @@ use crate::intent::{Intent, INTENTS_PATH};
 use crate::tag::{changelog_version_at, deleted_intents_between, render_tag};
 use crate::version::VersionRepository;
 use semver::Version;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 /// An applied final release that no release tag establishes yet.
@@ -52,16 +52,39 @@ impl WaitingRelease {
     /// The release waiting for its tags at `commit`. Walking first parents
     /// back from `commit` and stopping at a commit in `boundaries`, the
     /// version commit is the first that removes intents and rewrites the
-    /// changelog of a Release Unit to lead with a final version; a commit
-    /// that only withdraws intents is passed over. The release waits when
-    /// `commit` still leads with a version that commit applied. A release
-    /// whose source is itself a waiting release folded it, so its consumed
-    /// intents include that release's.
+    /// changelog of a Release Unit to lead with a final version that no
+    /// primary tag established before it; a commit that only withdraws
+    /// intents, or withdraws them while correcting an established section, is
+    /// passed over. The release waits when `commit` still leads with a
+    /// version that commit applied. A release whose source is itself a
+    /// waiting release folded it, so its consumed intents include that
+    /// release's, and the versions it left in place stay the release's.
     pub(crate) fn at(
         repository: &gix::Repository,
         config: &Config,
         boundaries: &BTreeSet<gix::ObjectId>,
         commit: gix::ObjectId,
+    ) -> Result<Option<Self>> {
+        Self::find(repository, config, boundaries, commit, true)
+    }
+
+    /// As `at`, without reading the consumed intents, which may name Release
+    /// Units that the configuration has since retired.
+    fn located(
+        repository: &gix::Repository,
+        config: &Config,
+        boundaries: &BTreeSet<gix::ObjectId>,
+        commit: gix::ObjectId,
+    ) -> Result<Option<Self>> {
+        Self::find(repository, config, boundaries, commit, false)
+    }
+
+    fn find(
+        repository: &gix::Repository,
+        config: &Config,
+        boundaries: &BTreeSet<gix::ObjectId>,
+        commit: gix::ObjectId,
+        read_intents: bool,
     ) -> Result<Option<Self>> {
         let examined = find_commit(repository, commit)?;
         let mut release = examined.clone();
@@ -75,7 +98,7 @@ impl WaitingRelease {
             let parent = find_commit(repository, parent_id.detach())?;
             let deleted = deleted_intents_between(&parent, &release)?;
             if !deleted.is_empty() {
-                let applied = applied_versions(config, &parent, &release)?;
+                let applied = applied_versions(repository, config, &parent, &release)?;
                 if !applied.is_empty() {
                     break (parent, deleted, applied);
                 }
@@ -83,10 +106,13 @@ impl WaitingRelease {
             release = parent;
         };
 
+        let leads_with = |id: &str, version: &Version| -> Result<bool> {
+            let changelog = changelog_path(&config.release_units[id].path);
+            Ok(changelog_version_at(&examined, &changelog)? == Some(version.to_string()))
+        };
         let mut versions = BTreeMap::new();
         for (id, version) in applied {
-            let changelog = changelog_path(&config.release_units[&id].path);
-            if changelog_version_at(&examined, &changelog)? == Some(version.to_string()) {
+            if leads_with(&id, &version)? {
                 versions.insert(id, version);
             }
         }
@@ -94,12 +120,21 @@ impl WaitingRelease {
             return Ok(None);
         }
 
-        let mut consumed = deleted
-            .into_iter()
-            .map(|(path, bytes)| parse_intent(&path, &bytes, config))
-            .collect::<Result<Vec<_>>>()?;
-        if let Some(folded) = Self::at(repository, config, boundaries, parent.id)? {
+        let mut consumed = if read_intents {
+            deleted
+                .into_iter()
+                .map(|(path, bytes)| parse_intent(&path, &bytes, config))
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            Vec::new()
+        };
+        if let Some(folded) = Self::find(repository, config, boundaries, parent.id, read_intents)? {
             consumed = merge_intents(consumed, folded.consumed);
+            for (id, version) in folded.versions {
+                if !versions.contains_key(&id) && leads_with(&id, &version)? {
+                    versions.insert(id, version);
+                }
+            }
         }
         Ok(Some(Self {
             version_commit: release.id,
@@ -109,34 +144,22 @@ impl WaitingRelease {
         }))
     }
 
-    /// Ids of `pending` intents that were already pending, with the same
-    /// content, at the source of this release, so its apply should have
-    /// consumed them. A change merged before the version commit landed
-    /// leaves such an intent behind.
+    /// Ids of `pending` intents whose files survived the version commit:
+    /// pending at its source and still present after it, so its apply should
+    /// have consumed them. A change merged before the version commit landed
+    /// leaves such an intent behind. An intent file the version commit removed
+    /// and a later commit adds again is a new intent, not an omitted one.
     pub(crate) fn omitted(
         &self,
         repository: &gix::Repository,
-        config: &Config,
         pending: &[Intent],
     ) -> Result<Vec<String>> {
-        let tree = find_commit(repository, self.source)?
-            .tree()
-            .map_err(|error| Error::Git(format!("failed to read release source tree: {error}")))?;
+        let source = find_commit(repository, self.source)?;
+        let release = find_commit(repository, self.version_commit)?;
         let mut omitted = Vec::new();
         for intent in pending {
             let path = Path::new(INTENTS_PATH).join(format!("{}.md", intent.id));
-            let Some(entry) = tree.lookup_entry_by_path(&path).map_err(|error| {
-                Error::Git(format!("failed to look up {}: {error}", path.display()))
-            })?
-            else {
-                continue;
-            };
-            let object = entry.object().map_err(|error| {
-                Error::Git(format!("failed to read {}: {error}", path.display()))
-            })?;
-            if parse_intent(&path, &object.data, config)
-                .is_ok_and(|earlier| same_intent(&earlier, intent))
-            {
+            if blob_id(&source, &path)?.is_some() && blob_id(&release, &path)?.is_some() {
                 omitted.push(intent.id.clone());
             }
         }
@@ -230,15 +253,6 @@ pub(crate) fn refuse_waiting_release(
     config: &Config,
     channel: Option<&str>,
 ) -> Result<()> {
-    if let Some(channel) = channel {
-        if let Some(waiting) = WaitingRelease::at_head(root, config)? {
-            return Err(Error::Validation(format!(
-                "[{WAITING_RELEASE_CODE}] the applied release {} waits for its tags at {}; tag it before applying a {channel} release",
-                waiting.version_list(),
-                waiting.version_commit
-            )));
-        }
-    }
     let repository = gix::discover(root)
         .map_err(|error| Error::Git(format!("failed to discover repository: {error}")))?;
     let Some(head) = repository
@@ -250,6 +264,32 @@ pub(crate) fn refuse_waiting_release(
         return Ok(());
     };
     let boundaries = release_boundaries(root, config)?;
+    if let Some(waiting) = WaitingRelease::located(&repository, config, &boundaries, head)? {
+        // No primary tag establishes the waiting release, but a phase may
+        // already have created its other tags.
+        let mut present = Vec::new();
+        let mut missing = Vec::new();
+        for (id, version) in &waiting.versions {
+            for tag in config.release_units[id].tags.values() {
+                let name = render_tag(&tag.template, id, &version.to_string());
+                match tag_target(&repository, &name)? {
+                    Some(target) => present.push((name, target)),
+                    None => missing.push(name),
+                }
+            }
+        }
+        if let Some((_, target)) = present.first() {
+            return Err(partly_tagged(&waiting, *target, &missing));
+        }
+        if let Some(channel) = channel {
+            return Err(Error::Validation(format!(
+                "[{WAITING_RELEASE_CODE}] the applied release {} waits for its tags at {}; tag it before applying a {channel} release",
+                waiting.version_list(),
+                waiting.version_commit
+            )));
+        }
+        return Ok(());
+    }
     let mut commit = find_commit(&repository, head)?;
     while !boundaries.contains(&commit.id) {
         let Some(parent) = commit.parent_ids().next() else {
@@ -259,7 +299,7 @@ pub(crate) fn refuse_waiting_release(
     }
     let mut earlier = boundaries.clone();
     earlier.remove(&commit.id);
-    let Some(release) = WaitingRelease::at(&repository, config, &earlier, commit.id)? else {
+    let Some(release) = WaitingRelease::located(&repository, config, &earlier, commit.id)? else {
         return Ok(());
     };
     let examined = find_commit(&repository, head)?;
@@ -273,37 +313,36 @@ pub(crate) fn refuse_waiting_release(
         }
         let (_, primary) = config.primary_tag(id)?;
         let name = render_tag(&primary.template, id, &version.to_string());
-        if repository
-            .try_find_reference(format!("refs/tags/{name}").as_str())
-            .map_err(|error| Error::Git(format!("failed to inspect tag {name}: {error}")))?
-            .is_none()
-        {
+        if tag_target(&repository, &name)?.is_none() {
             missing.push(name);
         }
     }
     if missing.is_empty() {
         return Ok(());
     }
-    Err(Error::Validation(format!(
-        "[{WAITING_RELEASE_CODE}] the release {} at {} still lacks tags {}; finish its tags at that commit with `intentional tag` before applying another release",
-        release.version_list(),
-        commit.id,
-        missing.join(", ")
-    )))
+    Err(partly_tagged(&release, commit.id, &missing))
 }
 
-/// The fold semantics to reconstruct a release whose plan or tag record
-/// names `producing`, in the order to try them: `true` folds pending intents
-/// into a release waiting for its tags. Intentional 0.5.0 and earlier
-/// replaced that release's changelog section instead. Builds of the fold
-/// made before its release carry 0.5.0 as well, so a 0.5.0 release
-/// reconstructs the replacing way first and the folding way second.
+/// The refusal for `release`, tagged at `target` but lacking `missing`.
+fn partly_tagged(release: &WaitingRelease, target: gix::ObjectId, missing: &[String]) -> Error {
+    Error::Validation(format!(
+        "[{WAITING_RELEASE_CODE}] the release {} tagged at {target} still lacks tags {}; finish its tags at that commit with `intentional tag` before applying another release",
+        release.version_list(),
+        missing.join(", ")
+    ))
+}
+
+/// The fold semantics to rebuild a release whose plan or tag record names
+/// `producing`, in the order to try them: `true` folds pending intents into
+/// a release waiting for its tags, `false` replaces that release's changelog
+/// section, as Intentional 0.5.0 and earlier did. Both are tried, since a
+/// release tagged from a sealed plan names its tagging version, which can be
+/// newer than the version that planned it, and builds of the fold made
+/// before its release carry 0.5.0.
 pub(crate) fn fold_semantics(producing: &str) -> &'static [bool] {
-    let replacing = Version::new(0, 5, 0);
     match Version::parse(producing) {
-        Ok(version) if version < replacing => &[false],
-        Ok(version) if version == replacing => &[false, true],
-        _ => &[true],
+        Ok(version) if version <= Version::new(0, 5, 0) => &[false, true],
+        _ => &[true, false],
     }
 }
 
@@ -318,13 +357,16 @@ pub(crate) fn merge_intents(first: Vec<Intent>, second: Vec<Intent>) -> Vec<Inte
 }
 
 /// The final version each Release Unit leads its changelog with at
-/// `release`, for the units whose changelog differs from `parent`'s.
+/// `release`, for the units whose changelog differs from `parent`'s and
+/// whose version no primary tag established at or before `parent`.
 fn applied_versions(
+    repository: &gix::Repository,
     config: &Config,
     parent: &gix::Commit<'_>,
     release: &gix::Commit<'_>,
 ) -> Result<Vec<(String, Version)>> {
     let mut applied = Vec::new();
+    let mut reachable = None;
     for (id, release_unit) in &config.release_units {
         let changelog = changelog_path(&release_unit.path);
         if blob_id(parent, &changelog)? == blob_id(release, &changelog)? {
@@ -334,11 +376,57 @@ fn applied_versions(
             continue;
         };
         let version = Version::parse(&version)?;
-        if version.pre.is_empty() {
-            applied.push((id.clone(), version));
+        if !version.pre.is_empty() {
+            continue;
         }
+        let (_, primary) = config.primary_tag(id)?;
+        let name = render_tag(&primary.template, id, &version.to_string());
+        if let Some(target) = tag_target(repository, &name)? {
+            if reachable.is_none() {
+                reachable = Some(reachable_commits(repository, parent.id)?);
+            }
+            if reachable
+                .as_ref()
+                .is_some_and(|reachable| reachable.contains(&target))
+            {
+                continue;
+            }
+        }
+        applied.push((id.clone(), version));
     }
     Ok(applied)
+}
+
+/// The commit tag `name` peels to, when the tag exists.
+fn tag_target(repository: &gix::Repository, name: &str) -> Result<Option<gix::ObjectId>> {
+    let Some(mut reference) = repository
+        .try_find_reference(format!("refs/tags/{name}").as_str())
+        .map_err(|error| Error::Git(format!("failed to inspect tag {name}: {error}")))?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(
+        reference
+            .peel_to_id()
+            .map_err(|error| Error::Git(format!("failed to peel tag {name}: {error}")))?
+            .detach(),
+    ))
+}
+
+fn reachable_commits(
+    repository: &gix::Repository,
+    commit: gix::ObjectId,
+) -> Result<HashSet<gix::ObjectId>> {
+    repository
+        .rev_walk([commit])
+        .all()
+        .map_err(|error| Error::Git(format!("failed to walk history from {commit}: {error}")))?
+        .map(|info| {
+            info.map(|info| info.id).map_err(|error| {
+                Error::Git(format!("failed to walk history from {commit}: {error}"))
+            })
+        })
+        .collect()
 }
 
 /// Whether `left` and `right` are the same intent: the same id, claims,

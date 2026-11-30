@@ -30,7 +30,8 @@ impl TestRepo {
         let temp = tempfile::tempdir().expect("temporary directory");
         let root = temp.path().join("sample");
         fs::create_dir(&root).expect("workspace directory");
-        git(&root, &["init", "-q", "-b", "main"]);
+        git(&root, &["init", "-q"]);
+        git(&root, &["symbolic-ref", "HEAD", "refs/heads/main"]);
         git(&root, &["config", "user.name", "Fixture Author"]);
         git(&root, &["config", "user.email", "fixture@example.invalid"]);
         Self { temp, root }
@@ -207,13 +208,13 @@ fn baselined() -> TestRepo {
 /// kept from the first apply.
 fn raced(c_bump: &str) -> (TestRepo, PathBuf) {
     let repo = baselined();
-    repo.git(&["switch", "-q", "-c", "release/next"]);
+    repo.git(&["checkout", "-q", "-b", "release/next"]);
     let (first_plan, _) = repo.apply_release("first-plan.json", "release 1.3.0");
-    repo.git(&["switch", "-q", "main"]);
+    repo.git(&["checkout", "-q", "main"]);
     repo.intent("change-c", c_bump, "Change C");
-    repo.git(&["switch", "-q", "release/next"]);
+    repo.git(&["checkout", "-q", "release/next"]);
     repo.git(&["rebase", "-q", "main"]);
-    repo.git(&["switch", "-q", "main"]);
+    repo.git(&["checkout", "-q", "main"]);
     repo.git(&["merge", "-q", "--ff-only", "release/next"]);
     (repo, first_plan)
 }
@@ -507,6 +508,17 @@ fn a_release_intentional_0_5_0_made_over_a_waiting_release_tags_and_verifies() {
         .arg(&plan)
         .assert()
         .success();
+    // As emitted, the record names this version, which differs from the plan's
+    // generator once this version is released; the release it names is still
+    // the one its commit materializes.
+    let (_, report) = repo.verify_report("sample@1.3.0");
+    assert!(
+        report["guarantees"]
+            .as_array()
+            .expect("guarantees")
+            .contains(&Value::from("materialized-source")),
+        "{report:#}"
+    );
     let current = format!("generator: intentional {}", env!("CARGO_PKG_VERSION"));
     let message = repo
         .message("sample@1.3.0")
@@ -527,21 +539,15 @@ fn a_release_intentional_0_5_0_made_over_a_waiting_release_tags_and_verifies() {
     );
 }
 
-/// A release this version tags over a changelog that replaced the waiting
-/// release fails: it recovers the folded release, which the commit does not
-/// materialize.
+/// Without its plan, `tag` recovers the release Intentional 0.5.0 applied
+/// over a waiting release, since HEAD materializes that release and not the
+/// fold, so the tag it creates verifies.
 #[test]
-fn a_release_this_version_tags_over_a_replaced_waiting_release_fails() {
+fn tag_without_the_plan_recovers_a_release_that_replaced_a_waiting_release() {
     let (repo, _) = raced("minor");
     commit_replacing_release(&repo);
     repo.cli().arg("tag").assert().success();
-
-    let (code, report) = repo.verify_report("sample@1.3.0");
-    assert_eq!(code, Some(1), "{report:#}");
-    assert!(
-        codes(&report, "error").contains(&"materialized-tree-mismatch".to_owned()),
-        "{report:#}"
-    );
+    repo.verify("sample@1.3.0");
 }
 
 #[test]
@@ -580,9 +586,9 @@ fn a_channel_release_refuses_a_waiting_final_release() {
             .stderr(predicate::str::contains("[release-awaits-tags]"))
             .stderr(predicate::str::contains("sample 1.3.0"));
     }
-    repo.git(&["switch", "-q", "--detach", "HEAD~1"]);
+    repo.git(&["checkout", "-q", "--detach", "HEAD~1"]);
     repo.cli().arg("tag").assert().success();
-    repo.git(&["switch", "-q", "main"]);
+    repo.git(&["checkout", "-q", "main"]);
     repo.cli()
         .args(["apply", "--channel", "beta"])
         .assert()
@@ -686,16 +692,194 @@ fn a_partly_tagged_release_refuses_another_apply_until_its_tags_finish() {
         .stderr(predicate::str::contains("beta@1.1.0"))
         .stderr(predicate::str::contains(release.as_str()));
 
-    repo.git(&["switch", "-q", "--detach", &release]);
+    repo.git(&["checkout", "-q", "--detach", &release]);
     repo.cli()
         .args(["tag", "--phase", "after-publication"])
         .assert()
         .success();
-    repo.git(&["switch", "-q", "main"]);
+    repo.git(&["checkout", "-q", "main"]);
     let (_, plan) = repo.apply_release("next.json", "release beta 1.2.0");
     assert_eq!(plan["release_units"][0]["id"], "beta");
     assert_eq!(plan["release_units"][0]["new_version"], "1.2.0");
     assert!(repo.read("beta/CHANGELOG.md").contains("## 1.1.0\n"));
     repo.verify("alpha@1.1.0");
     repo.verify("beta@1.1.0");
+}
+
+/// Two unphased Release Units, `alpha` and `beta`, each tagged at 1.2.0.
+fn two_units() -> TestRepo {
+    let repo = TestRepo::new();
+    for unit in ["alpha", "beta"] {
+        repo.write(
+            &format!("{unit}/package.json"),
+            &format!("{{\n  \"name\": \"{unit}\",\n  \"version\": \"1.2.0\"\n}}\n"),
+        );
+        repo.write(
+            &format!("{unit}/CHANGELOG.md"),
+            "# Changelog\n\n## 1.2.0\n\n### Features\n\n- Earlier release.\n",
+        );
+    }
+    repo.write(
+        ".intentional/config.yml",
+        &PHASED_CONFIG.replace("        require-phase: after-publication\n", ""),
+    );
+    repo.write(".intentional/intents/.gitkeep", "");
+    repo.commit("add fixture");
+    repo.git(&["tag", "alpha@1.2.0"]);
+    repo.git(&["tag", "beta@1.2.0"]);
+    repo
+}
+
+fn unit_intent(repo: &TestRepo, slug: &str, claims: &str, message: &str) {
+    repo.write(
+        &format!(".intentional/intents/{slug}.md"),
+        &format!("---\n{claims}---\n\n{message}\n"),
+    );
+    repo.commit(&format!("add intent {slug}"));
+}
+
+#[test]
+fn a_fold_chain_keeps_the_waiting_version_of_a_unit_it_left_unchanged() {
+    let repo = two_units();
+    unit_intent(
+        &repo,
+        "shared",
+        "alpha: minor\nbeta: minor\n",
+        "Shared change",
+    );
+    repo.apply_release("first.json", "release alpha and beta 1.3.0");
+    unit_intent(&repo, "alpha-fix", "alpha: patch\n", "Alpha fix");
+    repo.apply_release("second.json", "fold the alpha fix");
+    unit_intent(&repo, "beta-break", "beta: major\n", "Beta break");
+    let (_, plan) = repo.apply_release("third.json", "fold the beta break");
+
+    let units = plan["release_units"].as_array().expect("release units");
+    let beta = units
+        .iter()
+        .find(|unit| unit["id"] == "beta")
+        .expect("beta planned");
+    assert_eq!(beta["new_version"], "2.0.0");
+    let changelog = repo.read("beta/CHANGELOG.md");
+    assert!(!changelog.contains("## 1.3.0"), "{changelog}");
+    assert_eq!(
+        changelog.matches("- Shared change").count(),
+        1,
+        "{changelog}"
+    );
+    repo.cli().arg("tag").assert().success();
+    repo.verify("alpha@1.3.0");
+    repo.verify("beta@2.0.0");
+}
+
+#[test]
+fn a_retired_unit_does_not_block_another_units_release() {
+    let repo = two_units();
+    unit_intent(
+        &repo,
+        "shared",
+        "alpha: minor\nbeta: minor\n",
+        "Shared change",
+    );
+    repo.apply_release("first.json", "release alpha and beta 1.3.0");
+    repo.cli().arg("tag").assert().success();
+    let config = repo.read(".intentional/config.yml");
+    let retired = &config[..config.find("  beta:\n").expect("beta config")];
+    repo.write(".intentional/config.yml", retired);
+    repo.commit("retire beta");
+    unit_intent(&repo, "alpha-fix", "alpha: patch\n", "Alpha fix");
+
+    let (_, plan) = repo.apply_release("next.json", "release alpha 1.3.1");
+    assert_eq!(plan["release_units"][0]["new_version"], "1.3.1");
+}
+
+#[test]
+fn withdrawing_an_intent_while_correcting_a_tagged_section_is_not_a_release() {
+    let repo = baselined();
+    repo.intent("change-x", "major", "Change X");
+    fs::remove_file(repo.root.join(".intentional/intents/change-x.md")).expect("withdraw");
+    repo.write(
+        "CHANGELOG.md",
+        "# Changelog\n\n## 1.2.0\n\n### Features\n\n- Earlier release, reworded.\n",
+    );
+    repo.commit("withdraw change X and reword 1.2.0");
+
+    let (_, plan) = repo.apply_release("plan.json", "release 1.3.0");
+    assert_eq!(plan["release_units"][0]["new_version"], "1.3.0");
+    assert_eq!(
+        plan["release_units"][0]["contributing_intent_ids"],
+        serde_json::json!(["change-a", "change-b"])
+    );
+    let changelog = repo.read("CHANGELOG.md");
+    assert!(
+        changelog.contains("## 1.2.0\n\n### Features\n\n- Earlier release, reworded.\n"),
+        "{changelog}"
+    );
+    assert!(!changelog.contains("Change X"), "{changelog}");
+}
+
+#[test]
+fn revising_a_raced_intent_still_refuses_the_release_that_omits_it() {
+    let (repo, _) = raced("minor");
+    repo.write(
+        ".intentional/intents/change-c.md",
+        "---\nsample: minor\n---\n\nChange C, revised\n",
+    );
+    repo.commit("revise change C");
+    repo.cli()
+        .arg("check")
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("[release-omits-intent]"))
+        .stderr(predicate::str::contains("change-c"));
+}
+
+const MIRRORED_CONFIG: &str = r#"contract: contract-2
+settings:
+  internal-dependency-bump: patch
+release-units:
+  sample:
+    path: .
+    projections:
+      - adapter: npm
+        file: package.json
+        mode: committed
+    tags:
+      primary:
+        role: primary
+        template: '{id}@{version}'
+        require-phase: after-publication
+      mirror:
+        role: projection
+        template: 'mirror-{version}'
+"#;
+
+/// A release whose unphased projection tag exists, while its primary waits
+/// for the `after-publication` phase, is partly tagged.
+#[test]
+fn a_release_with_only_its_projection_tag_refuses_another_apply() {
+    let repo = baselined();
+    repo.write(".intentional/config.yml", MIRRORED_CONFIG);
+    repo.commit("mirror releases");
+    repo.git(&["tag", "mirror-1.2.0", "sample@1.2.0"]);
+    repo.apply_release("plan.json", "release 1.3.0");
+    repo.cli().arg("tag").assert().success();
+    assert!(!repo.git(&["tag", "--list", "mirror-1.3.0"]).is_empty());
+    let release = repo.git(&["rev-parse", "HEAD"]);
+    repo.intent("change-c", "minor", "Change C");
+
+    repo.cli()
+        .arg("apply")
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("[release-awaits-tags]"))
+        .stderr(predicate::str::contains("sample@1.3.0"))
+        .stderr(predicate::str::contains(release.as_str()));
+    repo.git(&["checkout", "-q", "--detach", &release]);
+    repo.cli()
+        .args(["tag", "--phase", "after-publication"])
+        .assert()
+        .success();
+    repo.git(&["checkout", "-q", "main"]);
+    repo.apply_release("next.json", "release 1.4.0");
+    repo.verify("sample@1.3.0");
 }

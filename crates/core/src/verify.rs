@@ -376,24 +376,37 @@ fn reconstruct(
     };
     let planned = Checkout::of(repository, source)?;
     let producing = producing_version(record);
-    let mut first = None;
+    // Prefer the rebuild with the recorded digest, then one the release
+    // commit materializes: a release tagged from a sealed plan of an earlier
+    // version names the tagging version, not the version that planned it.
+    let mut rebuilds = Vec::new();
     for &fold in fold_semantics(producing) {
-        let apply = match ApplyResult::build_released(planned.root(), channel, fold) {
-            Ok(apply) => apply,
-            Err(_) if first.is_some() => continue,
+        match ApplyResult::build_released(planned.root(), channel, fold) {
+            Ok(apply) => rebuilds.push(apply),
+            Err(_) if !rebuilds.is_empty() => {}
             Err(error) => return Err(error),
-        };
+        }
+    }
+    let mut chosen = None;
+    for (index, apply) in rebuilds.iter().enumerate() {
         if apply
             .plan
             .candidate_digests(producing)?
             .contains(&record.plan_digest)
         {
-            return Ok(Reconstruction { apply, source });
+            chosen = Some(index);
+            break;
         }
-        first.get_or_insert(apply);
     }
-    let apply =
-        first.ok_or_else(|| Error::Validation("no fold semantics to rebuild with".to_owned()))?;
+    if chosen.is_none() {
+        for (index, apply) in rebuilds.iter().enumerate() {
+            if materialization_differences(repository, target, apply)?.is_empty() {
+                chosen = Some(index);
+                break;
+            }
+        }
+    }
+    let apply = rebuilds.swap_remove(chosen.unwrap_or(0));
     Ok(Reconstruction { apply, source })
 }
 
@@ -566,22 +579,7 @@ fn check_materialized_tree(
     release: &Reconstruction,
     verification: &mut Verification,
 ) -> Result<()> {
-    let tree = repository
-        .find_commit(target)
-        .map_err(|error| Error::Git(format!("failed to read commit {target}: {error}")))?
-        .tree()
-        .map_err(|error| Error::Git(format!("failed to read the tree of {target}: {error}")))?;
-    let mut differing = Vec::new();
-    for write in &release.apply.writes {
-        if blob_at(&tree, &write.path)?.as_deref() != Some(write.contents.as_bytes()) {
-            differing.push(write.path.display().to_string());
-        }
-    }
-    for path in &release.apply.deletes {
-        if blob_at(&tree, path)?.is_some() {
-            differing.push(path.display().to_string());
-        }
-    }
+    let differing = materialization_differences(repository, target, &release.apply)?;
     if differing.is_empty() {
         verification.guarantees.push("materialized-source");
     } else {
@@ -594,6 +592,31 @@ fn check_materialized_tree(
         );
     }
     Ok(())
+}
+
+/// The paths at which commit `target` differs from the materialization `apply`.
+pub(crate) fn materialization_differences(
+    repository: &gix::Repository,
+    target: gix::ObjectId,
+    apply: &ApplyResult,
+) -> Result<Vec<String>> {
+    let tree = repository
+        .find_commit(target)
+        .map_err(|error| Error::Git(format!("failed to read commit {target}: {error}")))?
+        .tree()
+        .map_err(|error| Error::Git(format!("failed to read the tree of {target}: {error}")))?;
+    let mut differing = Vec::new();
+    for write in &apply.writes {
+        if blob_at(&tree, &write.path)?.as_deref() != Some(write.contents.as_bytes()) {
+            differing.push(write.path.display().to_string());
+        }
+    }
+    for path in &apply.deletes {
+        if blob_at(&tree, path)?.is_some() {
+            differing.push(path.display().to_string());
+        }
+    }
+    Ok(differing)
 }
 
 fn blob_at(tree: &gix::Tree<'_>, path: &Path) -> Result<Option<Vec<u8>>> {
