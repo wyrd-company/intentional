@@ -266,9 +266,9 @@ commands:
         the intents it consumed, gains the pending ones, and its bump is
         recomputed over all of them. Its changelog section is replaced and
         only the pending intent files are deleted. plan and status show the
-        same folded release. With no pending intent, nothing is applied. The
-        waiting release consumed only the intents whose changelog entries its
-        version commit wrote; an intent deleted without one was withdrawn.
+        same folded release. With no pending intent, nothing is applied. A
+        commit that deletes intents while keeping the waiting version, and
+        adds none of their changelog entries, withdrew them.
       - >-
         A pending intent that reuses the id of an intent the waiting release
         consumed, with other content, fails apply, plan, and check with
@@ -443,7 +443,7 @@ commands:
         applied it when the release commit materializes it and not the fold.
         With --plan, when folding and replacing the waiting release cover
         different intents, only the plan of the release the release commit
-        materializes is accepted.
+        materializes is accepted, and no plan when it materializes neither.
   - name: check
     summary: Validate the Release Workspace and its working-tree Release Model.
     mode: non-interactive

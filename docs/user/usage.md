@@ -296,16 +296,16 @@ A fold keeps every entry, so `apply` refuses where folding would lose one:
 - `apply` while a release has only part of its tags, such as a workspace tag
   created before a primary tag that waits for the `after-publication` phase,
   fails with `release-awaits-tags`, naming the release commit and the missing
-  tags. Check out that commit, finish its
-  tags with `intentional tag`, and apply again.
+  tags. Check out that commit, finish its tags with `intentional tag`, and
+  apply again.
 
 Withdrawing a pending intent by deleting its file does not hide a waiting
 release, and does not add the intent to it, even when the same commit edits a
-changelog section: an intent counts as released only by a commit whose
-changelog section holds its entry. A fold rewrites the waiting release's
-section from its intents, so it does not keep hand edits to that section.
-Revising an omitted intent's file does not make it a new intent, so `tag` and
-`check` still refuse until a fold consumes it.
+changelog section. A commit that keeps the waiting version counts as a fold only
+when it adds the changelog entry of an intent it deletes. A fold rewrites the
+waiting release's section from its intents, so it does not keep hand edits to
+that section. Revising an omitted intent's file does not make it a new intent,
+so `tag` and `check` still refuse until a fold consumes it.
 
 ## Verify a release
 
