@@ -165,7 +165,11 @@ such as `## [Unreleased]`, supplies no applied release; `check` compares the
 projections with the tag-derived version. `tag` keeps its strict validation
 of applied releases.
 So the commit of a full apply passes, and a release that was only partly
-applied fails, as `tag` refuses it. Drift on an `injected` projection appears
+applied fails, as `tag` refuses it. An applied release that waits for its tag
+also fails `check` with `release-omits-intent` while an intent that was pending
+before its release commit is still pending, as described in
+[Fold changes into a waiting release](https://wyrd.foo/docs/intentional/usage#fold-changes-into-a-waiting-release).
+Drift on an `injected` projection appears
 only in `status`. Neither command reads a `none` projection, so neither
 reports its drift. A `committed` or `injected` projection file that does not
 exist fails both `status` and `check`.
@@ -232,7 +236,8 @@ intentional tag --plan release-plan.json
 ```
 
 Without `--plan`, a final release is recovered from the intents deleted by the
-release commit; a channel release is recovered from its retained intents.
+release commit, with the intents of any waiting release it folded; a channel
+release is recovered from its retained intents.
 
 If a tag requires an executor phase, declare it explicitly:
 
@@ -251,6 +256,35 @@ surrounding commit or pushes tags.
 
 For repository self-releases, follow
 [Self-hosted repository releases](https://wyrd.foo/docs/intentional/release-automation#self-hosted-repository-releases).
+
+## Fold changes into a waiting release
+
+An applied release waits for its tag until `tag` creates it. Its intents are
+consumed only then, so a later channel-less `apply` folds the pending intents
+into the waiting release instead of starting a new one. The changelog section
+of the waiting release keeps its entries and gains the pending ones, the bump
+is recomputed over all of them from the latest tag, and only the pending
+intent files are deleted. If the recomputed version is higher, its section
+replaces the waiting release's section. `plan` and `status` show the folded
+release. With no pending intent, `plan` and `apply` leave the waiting release
+as it is.
+
+A release commit can land on top of a change whose intent it did not consume,
+for example when a release branch is rebuilt from the default branch and a
+change merges before the release branch does. `tag` and `check` then refuse
+with `release-omits-intent`, naming the waiting release and the intent. Run
+`apply` again, commit, and tag that commit with the new plan:
+
+```bash
+intentional plan > release-plan.json
+intentional apply
+git add -A
+git commit -m "chore: apply release"
+intentional tag --plan release-plan.json
+```
+
+An intent added after the release commit does not block its tag; it waits for
+the next release unless `apply` runs again first.
 
 ## Verify a release
 

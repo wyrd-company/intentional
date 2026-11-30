@@ -37,6 +37,26 @@ proposed-design:
     Intent in domain state until annotated tags establish the Release. A mismatch
     between materialized values and a recomputed plan blocks release authority.
 
+  waiting-release-fold: >-
+    An applied final release waits for its tags until they establish it. It
+    is found by walking first parents back from HEAD, stopping at a commit
+    that a final-version primary tag marks: the first commit that removes
+    Change Intents also rewrites the changelog of a Release Unit to lead with
+    a final version, and HEAD still leads with that version. Because its
+    intents are not yet consumed, a final plan made while it waits and while
+    any intent is pending folds the pending intents into it: the plan covers
+    the intents the waiting release removed, including those of any waiting
+    release it folded in turn, and the pending ones, and recomputes every bump
+    from the latest tags. Materialization replaces the waiting release's
+    changelog section and removes only the pending intent files. With no
+    pending intent, the plan is empty and the waiting release stays as it is.
+    A pending intent that was already pending at the parent of the waiting
+    release's commit was omitted by it, as when a release branch lands on top
+    of a change that merged after the branch was built. `tag` and `check`
+    refuse that state with `release-omits-intent` until a fold consumes the
+    intent. Intentional 0.5.0 and earlier replaced the waiting release's
+    section instead; verification rebuilds their releases that way.
+
   release-identity: >-
     Release identity binds the plan digest, producing Intentional version, source
     commit, and complete configured set of annotated identity tags. Creating the
@@ -96,7 +116,8 @@ proposed-design:
     its contributing intents. A channel Release keeps its intents, so it was
     planned from the parent of the first-parent commit that materialized its
     release versions, and commits after the release commit leave that source
-    unchanged. Tagging with a sealed plan derives the source the same way and
+    unchanged. A final Release whose source is itself a waiting release folded
+    it, so its recovered intents include the waiting release's. Tagging with a sealed plan derives the source the same way and
     refuses a plan whose `source` names another commit or tree; a plan without
     `source` is accepted. The witnessed release set holds each Release Unit
     whose leading changelog section is newer than its latest primary tag, or

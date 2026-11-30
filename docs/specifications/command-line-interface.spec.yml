@@ -259,6 +259,14 @@ commands:
     examples:
       - intentional apply
       - intentional apply --channel preview --dry-run
+    notes:
+      - >-
+        A channel-less apply while an applied final release waits for its
+        tags folds the pending intents into that release: the release keeps
+        the intents it consumed, gains the pending ones, and its bump is
+        recomputed over all of them. Its changelog section is replaced and
+        only the pending intent files are deleted. plan and status show the
+        same folded release. With no pending intent, nothing is applied.
   - name: stamp
     summary: Write computed versions into injected projections.
     mode: non-interactive
@@ -415,6 +423,11 @@ commands:
         Without --phase, the command creates only tags that require no phase.
         A phase declaration states what the surrounding process has completed;
         Intentional does not observe publication.
+      - >-
+        A final release tag, with or without --plan, refuses with
+        `release-omits-intent` while an intent that was pending at the parent
+        of the release commit is still pending. Apply again to fold the intent
+        into the release, commit, and tag that commit.
   - name: check
     summary: Validate the Release Workspace and its working-tree Release Model.
     mode: non-interactive
@@ -449,6 +462,11 @@ commands:
         supplies no applied release, so the expected version falls back to the
         tag. A partly applied release fails. Drift on injected projections is
         reported only by status, and none projections are not read.
+      - >-
+        An applied final release that waits for its tags fails check with
+        `release-omits-intent` while an intent that was pending at the parent
+        of its release commit is still pending. Applying again folds that
+        intent into the release.
   - name: verify
     summary: Verify one established Release or baseline from its annotated tag.
     mode: non-interactive
