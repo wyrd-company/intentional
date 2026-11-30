@@ -379,12 +379,20 @@ fn reconstruct(
     // Prefer the rebuild with the recorded digest, then one the release
     // commit materializes: a release tagged from a sealed plan of an earlier
     // version names the tagging version, not the version that planned it.
+    // A fold can refuse a release that the replacing rebuild reproduces.
     let mut rebuilds = Vec::new();
+    let mut refusal = None;
     for &fold in fold_semantics(producing) {
         match ApplyResult::build_released(planned.root(), channel, fold) {
             Ok(apply) => rebuilds.push(apply),
-            Err(_) if !rebuilds.is_empty() => {}
-            Err(error) => return Err(error),
+            Err(error) => {
+                refusal.get_or_insert(error);
+            }
+        }
+    }
+    if rebuilds.is_empty() {
+        if let Some(error) = refusal {
+            return Err(error);
         }
     }
     let mut chosen = None;

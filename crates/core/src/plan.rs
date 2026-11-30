@@ -806,18 +806,25 @@ pub fn render_changelog_section(
         }
         output.push_str(&format!("\n### {heading}\n\n"));
         for entry in matching {
-            let mut lines = entry.text.trim().lines();
-            if let Some(first) = lines.next() {
-                output.push_str("- ");
-                output.push_str(first);
-                output.push('\n');
-            }
-            for line in lines {
-                output.push_str("  ");
-                output.push_str(line);
-                output.push('\n');
-            }
+            output.push_str(&render_changelog_entry(&entry.text));
         }
+    }
+    output
+}
+
+/// Render the list item a changelog section gives the prose `text`.
+pub(crate) fn render_changelog_entry(text: &str) -> String {
+    let mut output = String::new();
+    let mut lines = text.trim().lines();
+    if let Some(first) = lines.next() {
+        output.push_str("- ");
+        output.push_str(first);
+        output.push('\n');
+    }
+    for line in lines {
+        output.push_str("  ");
+        output.push_str(line);
+        output.push('\n');
     }
     output
 }

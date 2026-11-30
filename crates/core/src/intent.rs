@@ -92,9 +92,21 @@ impl Intent {
 
     /// Parse and validate one intent from supplied contents.
     pub fn parse(path: &Path, text: &str, config: &Config) -> Result<Self> {
+        let intent = Self::parse_unvalidated(path, text)?;
+        validate_draft(
+            &intent.release_units,
+            &intent.graduates,
+            &intent.message,
+            config,
+        )?;
+        Ok(intent)
+    }
+
+    /// Parse intent `text` without checking its claims against a
+    /// configuration, which may have retired the Release Units it names.
+    pub(crate) fn parse_unvalidated(path: &Path, text: &str) -> Result<Self> {
         let (frontmatter, message) = split_frontmatter(text)?;
         let (release_units, graduates) = parse_claims(frontmatter)?;
-        validate_draft(&release_units, &graduates, message, config)?;
         let id = path
             .file_stem()
             .and_then(|stem| stem.to_str())

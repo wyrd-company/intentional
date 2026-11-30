@@ -12,6 +12,7 @@
 use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::intent::{Intent, INTENTS_PATH};
+use crate::plan::render_changelog_entry;
 use crate::tag::{changelog_version_at, deleted_intents_between, render_tag};
 use crate::version::VersionRepository;
 use semver::Version;
@@ -53,9 +54,10 @@ impl WaitingRelease {
     /// back from `commit` and stopping at a commit in `boundaries`, the
     /// version commit is the first that removes intents and rewrites the
     /// changelog of a Release Unit to lead with a final version that no
-    /// primary tag established before it; a commit that only withdraws
-    /// intents, or withdraws them while correcting an established section, is
-    /// passed over. The release waits when `commit` still leads with a
+    /// primary tag established before it, with the entry of a removed intent
+    /// in that version's section. It consumed the removed intents with an
+    /// entry there; a commit that only withdraws intents, even while it edits
+    /// a changelog, is passed over. The release waits when `commit` still leads with a
     /// version that commit applied. A release whose source is itself a
     /// waiting release folded it, so its consumed intents include that
     /// release's, and the versions it left in place stay the release's.
@@ -100,7 +102,10 @@ impl WaitingRelease {
             if !deleted.is_empty() {
                 let applied = applied_versions(repository, config, &parent, &release)?;
                 if !applied.is_empty() {
-                    break (parent, deleted, applied);
+                    let deleted = applied_intents(&release, config, &applied, deleted)?;
+                    if !deleted.is_empty() {
+                        break (parent, deleted, applied);
+                    }
                 }
             }
             release = parent;
@@ -278,6 +283,21 @@ pub(crate) fn refuse_waiting_release(
                 }
             }
         }
+        if present.is_empty() {
+            // A workspace tag versions independently of the changelogs, so
+            // one the waiting release created targets a commit since it.
+            let since = first_parent_commits_since(&repository, head, waiting.source)?;
+            let versions = VersionRepository::discover(root)?;
+            for (tag_id, tag) in &config.workspace_tags {
+                if let Some(target) = versions
+                    .final_tag_targets(tag_id, &tag.template)?
+                    .into_iter()
+                    .find(|target| since.contains(target))
+                {
+                    present.push((Config::workspace_tag_id(tag_id), target));
+                }
+            }
+        }
         if let Some((_, target)) = present.first() {
             return Err(partly_tagged(&waiting, *target, &missing));
         }
@@ -354,6 +374,93 @@ pub(crate) fn merge_intents(first: Vec<Intent>, second: Vec<Intent>) -> Vec<Inte
         merged.entry(format!("{}.md", intent.id)).or_insert(intent);
     }
     merged.into_values().collect()
+}
+
+/// The `deleted` intent files that `release` applied: those with an entry,
+/// as `apply` renders it, in the leading section of the changelog of a
+/// Release Unit they claim among `applied`. An intent file that does not
+/// parse was not applied.
+fn applied_intents(
+    release: &gix::Commit<'_>,
+    config: &Config,
+    applied: &[(String, Version)],
+    deleted: Vec<(PathBuf, Vec<u8>)>,
+) -> Result<Vec<(PathBuf, Vec<u8>)>> {
+    let mut sections = BTreeMap::new();
+    for (id, _) in applied {
+        let changelog = changelog_path(&config.release_units[id].path);
+        if let Some(section) = leading_section_at(release, &changelog)? {
+            sections.insert(id.as_str(), section);
+        }
+    }
+    Ok(deleted
+        .into_iter()
+        .filter(|(path, bytes)| {
+            let Some(intent) = std::str::from_utf8(bytes)
+                .ok()
+                .and_then(|text| Intent::parse_unvalidated(path, text).ok())
+            else {
+                return false;
+            };
+            let entry = render_changelog_entry(&intent.message);
+            intent.release_units.keys().any(|id| {
+                sections
+                    .get(id.as_str())
+                    .is_some_and(|section| section.contains(&entry))
+            })
+        })
+        .collect())
+}
+
+/// The leading release section of the changelog at `path` in `commit`, from
+/// its first `## ` heading up to the next.
+fn leading_section_at(commit: &gix::Commit<'_>, path: &Path) -> Result<Option<String>> {
+    let tree = commit
+        .tree()
+        .map_err(|error| Error::Git(format!("failed to read commit tree: {error}")))?;
+    let Some(entry) = tree
+        .lookup_entry_by_path(path)
+        .map_err(|error| Error::Git(format!("failed to look up {}: {error}", path.display())))?
+    else {
+        return Ok(None);
+    };
+    let object = entry
+        .object()
+        .map_err(|error| Error::Git(format!("failed to read {}: {error}", path.display())))?;
+    let Ok(text) = std::str::from_utf8(&object.data) else {
+        return Ok(None);
+    };
+    let mut section = String::new();
+    let mut lines = text
+        .split_inclusive('\n')
+        .skip_while(|line| !line.starts_with("## "));
+    let Some(heading) = lines.next() else {
+        return Ok(None);
+    };
+    section.push_str(heading);
+    for line in lines.take_while(|line| !line.starts_with("## ")) {
+        section.push_str(line);
+    }
+    Ok(Some(section))
+}
+
+/// The commits on the first-parent chain from `head` back to, but not
+/// including, `stop`.
+fn first_parent_commits_since(
+    repository: &gix::Repository,
+    head: gix::ObjectId,
+    stop: gix::ObjectId,
+) -> Result<HashSet<gix::ObjectId>> {
+    let mut commits = HashSet::new();
+    let mut commit = find_commit(repository, head)?;
+    while commit.id != stop {
+        commits.insert(commit.id);
+        let Some(parent) = commit.parent_ids().next() else {
+            break;
+        };
+        commit = find_commit(repository, parent.detach())?;
+    }
+    Ok(commits)
 }
 
 /// The final version each Release Unit leads its changelog with at

@@ -697,11 +697,26 @@ fn supplied_release_plan(
                 None => None,
             };
             // A plan from Intentional 0.5.0 or earlier replaced a release
-            // waiting for its tags instead of folding it.
-            let mut matched = false;
+            // waiting for its tags instead of folding it. When folding and
+            // replacing cover different intents, the plan must be the one
+            // the release commit materializes.
+            let mut candidates = Vec::new();
             for &fold in fold_semantics(&plan.generator.version) {
-                let (intents, source) =
-                    release_inputs(root, config, &repository, versions, channel, fold)?;
+                candidates.push((
+                    fold,
+                    release_inputs(root, config, &repository, versions, channel, fold)?,
+                ));
+            }
+            if candidates
+                .iter()
+                .any(|(_, inputs)| inputs.0.len() != candidates[0].1 .0.len())
+            {
+                if let Some(fold) = materialized_fold(&repository, &candidates[0].1, channel)? {
+                    candidates.retain(|(candidate, _)| *candidate == fold);
+                }
+            }
+            let mut matched = false;
+            for (_, (intents, source)) in candidates {
                 if let Some(supplied) = &plan.source {
                     if source.as_ref() != Some(supplied) {
                         return Err(Error::Validation(match source {
@@ -843,11 +858,26 @@ fn recovered_inputs(
         return Ok(folded);
     }
     let replaced = release_inputs(root, config, repository, versions, channel, false)?;
+    // Folding covers every intent replacing does, and more when they differ.
     if folded.0.len() == replaced.0.len() {
         return Ok(folded);
     }
-    let Some(source) = &folded.1 else {
-        return Ok(folded);
+    Ok(match materialized_fold(repository, &folded, channel)? {
+        Some(false) => replaced,
+        _ => folded,
+    })
+}
+
+/// Whether HEAD materializes the release rebuilt from the source of
+/// `inputs` by folding (`true`) or by replacing (`false`) a release waiting
+/// for its tags, trying folding first; `None` when it materializes neither.
+fn materialized_fold(
+    repository: &gix::Repository,
+    inputs: &(Vec<Intent>, Option<PlanSource>),
+    channel: Option<&str>,
+) -> Result<Option<bool>> {
+    let Some(source) = &inputs.1 else {
+        return Ok(None);
     };
     let source = gix::ObjectId::from_hex(source.commit.as_bytes()).map_err(|error| {
         Error::Git(format!("invalid release source {}: {error}", source.commit))
@@ -857,15 +887,15 @@ fn recovered_inputs(
         .map_err(|error| Error::Git(format!("failed to resolve HEAD: {error}")))?
         .detach();
     let checkout = Checkout::of(repository, source)?;
-    for (fold, inputs) in [(true, &folded), (false, &replaced)] {
+    for fold in [true, false] {
         let Ok(apply) = ApplyResult::build_released(checkout.root(), channel, fold) else {
             continue;
         };
         if materialization_differences(repository, head, &apply)?.is_empty() {
-            return Ok(inputs.clone());
+            return Ok(Some(fold));
         }
     }
-    Ok(folded)
+    Ok(None)
 }
 
 /// The intents and source a release commit was planned from. The release

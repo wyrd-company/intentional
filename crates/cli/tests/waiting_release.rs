@@ -883,3 +883,158 @@ fn a_release_with_only_its_projection_tag_refuses_another_apply() {
     repo.apply_release("next.json", "release 1.4.0");
     repo.verify("sample@1.3.0");
 }
+
+const WORKSPACE_TAGGED_CONFIG: &str = r#"contract: contract-2
+settings:
+  internal-dependency-bump: patch
+release-units:
+  sample:
+    path: .
+    projections:
+      - adapter: npm
+        file: package.json
+        mode: committed
+    tags:
+      primary:
+        role: primary
+        template: '{id}@{version}'
+        require-phase: after-publication
+workspace-tags:
+  workspace:
+    template: 'workspace-{version}'
+"#;
+
+/// A release whose unphased workspace tag exists, while its primary waits
+/// for the `after-publication` phase, is partly tagged.
+#[test]
+fn a_release_with_only_its_workspace_tag_refuses_another_apply() {
+    let repo = baselined();
+    repo.write(".intentional/config.yml", WORKSPACE_TAGGED_CONFIG);
+    repo.commit("tag the workspace");
+    repo.git(&["tag", "workspace-1.2.0", "sample@1.2.0"]);
+    repo.apply_release("plan.json", "release 1.3.0");
+    repo.cli().arg("tag").assert().success();
+    assert!(!repo.git(&["tag", "--list", "workspace-1.3.0"]).is_empty());
+    assert!(repo.git(&["tag", "--list", "sample@1.3.0"]).is_empty());
+    let release = repo.git(&["rev-parse", "HEAD"]);
+    repo.intent("change-c", "minor", "Change C");
+
+    repo.cli()
+        .arg("apply")
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("[release-awaits-tags]"))
+        .stderr(predicate::str::contains("sample@1.3.0"))
+        .stderr(predicate::str::contains(release.as_str()));
+    repo.git(&["checkout", "-q", "--detach", &release]);
+    repo.cli()
+        .args(["tag", "--phase", "after-publication"])
+        .assert()
+        .success();
+    repo.git(&["checkout", "-q", "main"]);
+    repo.apply_release("next.json", "release 1.4.0");
+    repo.verify("workspace-1.3.0");
+    repo.verify("sample@1.3.0");
+}
+
+/// A commit that withdraws an intent while editing the section of the
+/// release waiting for its tags did not apply that intent, so a later fold
+/// leaves it out.
+#[test]
+fn withdrawing_an_intent_while_editing_the_waiting_section_does_not_fold_it() {
+    let repo = baselined();
+    repo.apply_release("plan.json", "release 1.3.0");
+    repo.intent("change-x", "major", "Change X");
+    fs::remove_file(repo.root.join(".intentional/intents/change-x.md")).expect("withdraw");
+    let changelog = repo.read("CHANGELOG.md");
+    repo.write(
+        "CHANGELOG.md",
+        &changelog.replace("- Change A\n", "- Change A, reworded.\n"),
+    );
+    repo.commit("withdraw change X and reword 1.3.0");
+    repo.intent("change-c", "patch", "Change C");
+
+    let (_, plan) = repo.apply_release("folded-plan.json", "release 1.3.0 with change C");
+    assert_eq!(plan["release_units"][0]["new_version"], "1.3.0");
+    assert_eq!(
+        plan["release_units"][0]["contributing_intent_ids"],
+        serde_json::json!(["change-a", "change-b", "change-c"])
+    );
+    let changelog = repo.read("CHANGELOG.md");
+    assert!(!changelog.contains("Change X"), "{changelog}");
+    repo.cli().arg("tag").assert().success();
+    repo.verify("sample@1.3.0");
+}
+
+/// A release Intentional 0.5.0 applied over a waiting release with an
+/// intent at the path of one that release consumed, tagged by a newer
+/// version, still reconstructs: the fold refuses the reused path, and the
+/// replacing rebuild reproduces the release.
+#[test]
+fn a_release_that_replaced_a_reused_intent_path_reconstructs_after_an_upgrade() {
+    let repo = baselined();
+    repo.apply_release("plan.json", "release 1.3.0");
+    repo.intent("change-a", "minor", "Another change A");
+    repo.write(
+        "CHANGELOG.md",
+        "# Changelog\n\n## 1.3.0\n\n### Features\n\n- Another change A\n\n## 1.2.0\n\n### Features\n\n- Earlier release.\n",
+    );
+    fs::remove_file(repo.root.join(".intentional/intents/change-a.md")).expect("remove intent");
+    repo.commit("release 1.3.0 as Intentional 0.5.0 applied it");
+    repo.cli().arg("tag").assert().success();
+    repo.verify("sample@1.3.0");
+
+    // A newer tagging version prefers the fold, which refuses the reused path.
+    let current = format!("generator: intentional {}", env!("CARGO_PKG_VERSION"));
+    let message = repo
+        .message("sample@1.3.0")
+        .replace(&current, "generator: intentional 0.5.1");
+    repo.forge("sample@1.3.0", &message);
+    let (_, report) = repo.verify_report("sample@1.3.0");
+    assert!(
+        !codes(&report, "error").contains(&"reconstruction-failed".to_owned()),
+        "{report:#}"
+    );
+    assert!(
+        report["guarantees"]
+            .as_array()
+            .expect("guarantees")
+            .contains(&Value::from("materialized-source")),
+        "{report:#}"
+    );
+}
+
+/// When folding and replacing cover different intents, `tag --plan` takes
+/// only the plan of the release its commit materializes.
+#[test]
+fn tag_refuses_the_plan_of_the_release_its_commit_does_not_materialize() {
+    let (repo, _) = raced("minor");
+    let replacing = replacing_plan(&repo);
+    let (folding, _) = repo.apply_release("folded-plan.json", "release 1.3.0 with change C");
+    repo.cli()
+        .args(["tag", "--plan"])
+        .arg(&replacing)
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains(
+            "supplied release plan does not match",
+        ));
+    repo.cli()
+        .args(["tag", "--plan"])
+        .arg(&folding)
+        .assert()
+        .success();
+    repo.verify("sample@1.3.0");
+
+    let (repo, _) = raced("minor");
+    let (folding, _) = repo.plan("folded-plan.json");
+    commit_replacing_release(&repo);
+    repo.cli()
+        .args(["tag", "--plan"])
+        .arg(&folding)
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains(
+            "supplied release plan does not match",
+        ));
+}
