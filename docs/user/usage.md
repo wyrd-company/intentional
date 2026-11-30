@@ -299,7 +299,9 @@ A fold keeps every entry, so `apply` refuses where folding would lose one:
   tags with `intentional tag`, and apply again.
 
 Withdrawing a pending intent by deleting its file does not hide a waiting
-release.
+release, even when the same commit corrects an earlier changelog section.
+Revising an omitted intent's file does not make it a new intent, so `tag` and
+`check` still refuse until a fold consumes it.
 
 ## Verify a release
 

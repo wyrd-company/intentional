@@ -272,8 +272,9 @@ commands:
         consumed, with other content, fails apply, plan, and check with
         `intent-id-reused`. Apply with pending intents fails with
         `release-awaits-tags` while a channel release would replace a final
-        release that waits for its tags, or while a release lacks the primary
-        tags of some of its Release Units; a channel plan fails the same way.
+        release that waits for its tags, while a waiting release already has
+        some of its identity tags, or while a release lacks the primary tags
+        of some of its Release Units; a channel plan fails the same way.
   - name: stamp
     summary: Write computed versions into injected projections.
     mode: non-interactive
@@ -432,9 +433,12 @@ commands:
         Intentional does not observe publication.
       - >-
         A final release tag, with or without --plan, refuses with
-        `release-omits-intent` while an intent that was pending at the parent
-        of the release commit is still pending. Apply again to fold the intent
-        into the release, commit, and tag that commit.
+        `release-omits-intent` while an intent whose file was present at the
+        parent of the release commit and after it is still pending. Apply
+        again to fold the intent into the release, commit, and tag that
+        commit. Without --plan, a final release that Intentional 0.5.0 or
+        earlier applied over a waiting release is recovered as that version
+        applied it when the release commit materializes it and not the fold.
   - name: check
     summary: Validate the Release Workspace and its working-tree Release Model.
     mode: non-interactive

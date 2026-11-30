@@ -40,37 +40,46 @@ proposed-design:
   waiting-release-fold: >-
     An applied final release waits for its tags until they establish it. It
     is found by walking first parents back from HEAD, stopping at a commit
-    that a final-version primary tag marks: the first commit that removes
-    Change Intents and rewrites the changelog of a Release Unit to lead with
-    a final version, and HEAD still leads with that version. A commit that
-    removes intents without rewriting a changelog withdraws them and is
-    passed over. Because its
-    intents are not yet consumed, a final plan made while it waits and while
-    any intent is pending folds the pending intents into it: the plan covers
-    the intents the waiting release removed, including those of any waiting
-    release it folded in turn, and the pending ones, and recomputes every bump
-    from the latest tags. Materialization replaces the waiting release's
-    changelog section and removes only the pending intent files. With no
-    pending intent, the plan is empty and the waiting release stays as it is.
-    A pending intent that was already pending at the parent of the waiting
-    release's commit was omitted by it, as when a release branch lands on top
-    of a change that merged after the branch was built. `tag` and `check`
-    refuse that state with `release-omits-intent` until a fold consumes the
-    intent. A pending intent that reuses the id of an intent the waiting
-    release removed, with other content, is refused with `intent-id-reused`,
-    since a fold would drop one of them. `apply` refuses with
-    `release-awaits-tags`, and a channel plan likewise, while a release would
-    be replaced before its tags establish it: a channel release over a
-    waiting final release, or any release over a release that some of its
-    Release Units' primary tags establish while HEAD still leads another of
-    its Release Units with a version whose primary tag is missing. Its
-    remaining tags are created at its commit first. Intentional 0.5.0 and
-    earlier replaced the waiting release's section instead. Verification of a
-    record whose producing version is earlier than 0.5.0 rebuilds the
-    replacing way, and of a later one the folding way; a 0.5.0 record is
-    rebuilt the replacing way first and the folding way second, because
-    builds of the fold made before its release also carry 0.5.0. Tagging
-    with a sealed plan selects the same way by the plan's generator.
+    that a final-version primary tag marks. Its version commit is the first
+    that removes Change Intents and rewrites the changelog of a Release Unit
+    to lead with a final version that no primary tag at or before the
+    commit's parent establishes, and HEAD still leads with that version. A
+    commit that removes intents without such a rewrite withdraws them, even
+    when it also corrects an established section, and is passed over.
+    Because its intents are not yet consumed, a final plan made while it
+    waits and while any intent is pending folds the pending intents into it:
+    the plan covers the intents the waiting release removed, including those
+    of any waiting release it folded in turn, and the pending ones, and
+    recomputes every bump from the latest tags. A Release Unit that a fold
+    left unchanged keeps its waiting version. Materialization replaces the
+    waiting release's changelog section of each Release Unit and removes only
+    the pending intent files. With no pending intent, the plan is empty and
+    the waiting release stays as it is. A pending intent whose file was
+    present both at the parent of the version commit and after it was omitted
+    by that release, as when a release branch lands on top of a change that
+    merged after the branch was built; a revision of the file keeps its
+    identity. `tag` and `check` refuse that state with `release-omits-intent`
+    until a fold consumes the intent. A pending intent that reuses the id of
+    an intent the waiting release removed, with other content, is refused
+    with `intent-id-reused`, since a fold would drop one of them. `apply` with
+    pending intents, and a channel plan likewise, refuse with
+    `release-awaits-tags` while a release would be replaced before its tags
+    establish it: a channel release over a waiting final release, a release
+    over a waiting release that any of its identity tags already names, or a
+    release over a release that some of its Release Units' primary tags
+    establish while HEAD still leads another of its Release Units with a
+    version whose primary tag is missing. Its remaining tags are created at
+    its commit first. Intentional 0.5.0 and earlier replaced the waiting
+    release's section instead. Verification rebuilds a release both ways,
+    the replacing way first for a record whose producing version is 0.5.0 or
+    earlier and the folding way first otherwise, and keeps the first rebuild
+    whose plan has the recorded digest, else the first the release commit
+    materializes. A release tagged from a sealed plan names its tagging
+    version, which can be newer than the version that planned it, and builds
+    of the fold made before its release carry 0.5.0. Tagging with a sealed
+    plan accepts either rebuild, and tagging without one recovers the
+    replacing release when the release commit materializes it and not the
+    fold.
 
   release-identity: >-
     Release identity binds the plan digest, producing Intentional version, source
