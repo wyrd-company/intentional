@@ -414,6 +414,20 @@ impl VersionRepository {
         Ok(version.unwrap_or_else(|| Version::new(0, 0, 0)))
     }
 
+    /// Commits that a matching final-version tag marks.
+    pub(crate) fn final_tag_targets(
+        &self,
+        release_unit_id: &str,
+        template: &str,
+    ) -> Result<Vec<gix::ObjectId>> {
+        Ok(self
+            .matching_tags(release_unit_id, template)?
+            .into_iter()
+            .filter(|(_, versions)| versions.iter().any(|version| version.pre.is_empty()))
+            .map(|(target, _)| target)
+            .collect())
+    }
+
     /// Return whether at least one matching tag exists on the repository history.
     pub fn has_matching_tag(&self, release_unit_id: &str, template: &str) -> Result<bool> {
         Ok(!self.matching_tags(release_unit_id, template)?.is_empty())

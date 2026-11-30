@@ -14,6 +14,7 @@ use crate::plan::{Generator, PlanSource, ReleasePlan};
 use crate::status::read_projection_version;
 use crate::tag_record::{baseline_digest, TagRecord};
 use crate::version::VersionRepository;
+use crate::waiting::{merge_intents, release_boundaries, WaitingRelease};
 use crate::workspace_files::{contained, read_contained};
 use semver::Version;
 use std::collections::{BTreeMap, BTreeSet};
@@ -799,6 +800,8 @@ fn recovered_release_plan(
 /// commit materializes a plan computed from its parent: the commit before the
 /// one that deleted the intents, or, for a channel release, which keeps its
 /// intents, the commit before the one that materialized the release versions.
+/// A final release whose parent is itself an applied release waiting for its
+/// tags folded that release, so its intents include that release's.
 fn release_inputs(
     root: &Path,
     config: &Config,
@@ -813,6 +816,11 @@ fn release_inputs(
         ),
         None => {
             let (intents, parent) = recover_deleted_intents(root, config)?;
+            let boundaries = release_boundaries(root, config)?;
+            let intents = match WaitingRelease::at(repository, config, &boundaries, parent)? {
+                Some(folded) => merge_intents(intents, folded.consumed),
+                None => intents,
+            };
             (intents, Some(parent))
         }
     };
@@ -931,7 +939,10 @@ pub(crate) fn materialized_release_parent(
 
 /// Leading changelog version of the file at `path` in `commit`, or `None` when
 /// the file is absent or leads with no version.
-fn changelog_version_at(commit: &gix::Commit<'_>, path: &Path) -> Result<Option<String>> {
+pub(crate) fn changelog_version_at(
+    commit: &gix::Commit<'_>,
+    path: &Path,
+) -> Result<Option<String>> {
     let tree = commit
         .tree()
         .map_err(|error| Error::Git(format!("failed to read commit tree: {error}")))?;
@@ -1046,7 +1057,7 @@ fn release_tag_targets(
     Ok(targets)
 }
 
-fn deleted_intents_between(
+pub(crate) fn deleted_intents_between(
     parent: &gix::Commit<'_>,
     release: &gix::Commit<'_>,
 ) -> Result<Vec<(std::path::PathBuf, Vec<u8>)>> {

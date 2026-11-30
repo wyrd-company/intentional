@@ -27,6 +27,7 @@ pub mod tag;
 pub mod tag_record;
 pub mod verify;
 pub mod version;
+mod waiting;
 mod workspace_files;
 
 pub use apply::{ApplyResult, FileWrite};

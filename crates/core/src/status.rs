@@ -89,19 +89,33 @@ pub struct Drift {
 }
 
 impl WorkspaceStatus {
-    /// Load config, intents, Git tags, and compute effective versions.
+    /// Load config, intents, Git tags, and compute effective versions. The
+    /// versions of a final release fold the pending intents into an applied
+    /// release that waits for its tags, as `plan` does.
     pub fn load(root: &Path) -> Result<Self> {
         let config = Config::load(root)?;
         let intents = Intent::load_all(root, &config)?;
-        Self::compute(root, &config, &intents)
+        let (planned, _) = crate::waiting::fold_pending(root, &config, &intents)?;
+        Self::compute_with(root, &config, &intents, &planned)
     }
 
     /// Compute status from already-loaded inputs.
     pub fn compute(root: &Path, config: &Config, intents: &[Intent]) -> Result<Self> {
+        Self::compute_with(root, config, intents, intents)
+    }
+
+    /// Status of the `pending` intents, with versions computed from the
+    /// `planned` intents.
+    fn compute_with(
+        root: &Path,
+        config: &Config,
+        pending: &[Intent],
+        planned: &[Intent],
+    ) -> Result<Self> {
         check_physical_ownership(root, config)?;
         let repository = VersionRepository::discover(root)?;
-        let declared = aggregate_bumps(intents.iter().map(|intent| &intent.release_units));
-        let graduating = aggregate_graduations(intents.iter().map(|intent| &intent.graduates));
+        let declared = aggregate_bumps(planned.iter().map(|intent| &intent.release_units));
+        let graduating = aggregate_graduations(planned.iter().map(|intent| &intent.graduates));
         let mut current_versions = std::collections::BTreeMap::new();
         let mut missing_baselines = Vec::new();
         for id in config.release_units.keys() {
@@ -143,7 +157,7 @@ impl WorkspaceStatus {
             }
         }
         Ok(Self {
-            intents: intents.iter().map(|intent| intent.id.clone()).collect(),
+            intents: pending.iter().map(|intent| intent.id.clone()).collect(),
             release_units,
             drift,
             missing_baselines,

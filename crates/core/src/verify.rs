@@ -21,6 +21,7 @@ use crate::error::{Error, Result};
 use crate::materialize::Checkout;
 use crate::tag::{materialized_release_parent, recover_deleted_intents, render_tag};
 use crate::tag_record::TagRecord;
+use semver::Version;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -374,8 +375,18 @@ fn reconstruct(
         None => recover_deleted_intents(release.root(), &config)?.1,
     };
     let planned = Checkout::of(repository, source)?;
-    let apply = ApplyResult::build_released(planned.root(), channel)?;
+    let apply = ApplyResult::build_released(planned.root(), channel, folds(record))?;
     Ok(Reconstruction { apply, source })
+}
+
+/// Whether the Intentional version that produced `record` folds pending
+/// intents into an applied release that waits for its tags. Intentional 0.5.0
+/// and earlier replaced that release's changelog section instead. This
+/// version folds, including a build that still carries the version 0.5.0.
+fn folds(record: &TagRecord) -> bool {
+    let producing = producing_version(record);
+    producing == crate::VERSION
+        || Version::parse(producing).map_or(true, |producing| producing > Version::new(0, 5, 0))
 }
 
 /// The channel name of a channel version, `<channel>.<iteration>`.

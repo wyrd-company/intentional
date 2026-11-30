@@ -17,6 +17,7 @@ use crate::model::{Adapter, ProjectionMode};
 use crate::ownership::check_physical_ownership;
 use crate::plan::{PlanReleaseUnit, ReleasePlan};
 use crate::projection_file::normalized;
+use crate::waiting::fold_pending;
 use crate::workspace_files::{contained, write_contained, EditTree, SharedVersions};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -48,14 +49,22 @@ pub struct ApplyResult {
 impl ApplyResult {
     /// Plan all release tree mutations.
     pub fn build(root: &Path, channel: Option<&str>) -> Result<Self> {
-        Self::build_as(root, Config::load(root)?, Interpretation::Current, channel)
+        Self::build_as(
+            root,
+            Config::load(root)?,
+            Interpretation::Current,
+            channel,
+            true,
+        )
     }
 
     /// Plan the release tree mutations of a Release that `verify` rebuilds,
-    /// with the configuration and interpretation it was made under.
-    pub(crate) fn build_released(root: &Path, channel: Option<&str>) -> Result<Self> {
+    /// with the configuration and interpretation it was made under. `fold`
+    /// states whether the Intentional version that made it folded pending
+    /// intents into a release waiting for its tags.
+    pub(crate) fn build_released(root: &Path, channel: Option<&str>, fold: bool) -> Result<Self> {
         let (config, interpretation) = crate::contract_1::load_released(root)?;
-        Self::build_as(root, config, interpretation, channel)
+        Self::build_as(root, config, interpretation, channel, fold)
     }
 
     fn build_as(
@@ -63,13 +72,19 @@ impl ApplyResult {
         config: Config,
         interpretation: Interpretation,
         channel: Option<&str>,
+        fold: bool,
     ) -> Result<Self> {
         // contract-1 releases predate the physical ownership check, which
         // only refuses more; verify rebuilds them without it.
         if interpretation == Interpretation::Current {
             check_physical_ownership(root, &config)?;
         }
-        let intents = Intent::load_all(root, &config)?;
+        let pending = Intent::load_all(root, &config)?;
+        let (intents, waiting) = if fold && channel.is_none() {
+            fold_pending(root, &config, &pending)?
+        } else {
+            (pending.clone(), None)
+        };
         let plan = ReleasePlan::from_inputs_as(root, &config, &intents, channel, interpretation)?;
         let mut tree = EditTree::new(root);
         let by_id: BTreeMap<_, _> = plan
@@ -108,10 +123,15 @@ impl ApplyResult {
             }
             let changelog = config_release_unit.path.join("CHANGELOG.md");
             let current = tree.read_optional(&changelog)?;
+            let folded = waiting
+                .as_ref()
+                .and_then(|waiting| waiting.versions.get(&release_unit.id))
+                .map(ToString::to_string);
             let next = update_changelog(
                 current.as_deref(),
                 &release_unit.release_notes,
                 &release_unit.new_version,
+                folded.as_deref(),
                 channel.is_none(),
             );
             tree.set(&changelog, next)?;
@@ -120,7 +140,7 @@ impl ApplyResult {
         rewrite_internal_dependencies(&mut tree, root, &config, &by_id)?;
 
         let deletes = if channel.is_none() {
-            intents
+            pending
                 .iter()
                 .map(|intent| {
                     intent
@@ -361,10 +381,14 @@ pub(crate) fn workspace_manifest(root: &Path, member: &Path) -> Result<PathBuf> 
     )))
 }
 
+/// Lead `existing` with `section` for `version`, replacing any section for
+/// `version`, the section of the waiting release it folds, `folded`, and, for
+/// a final release, the channel sections of `version`.
 fn update_changelog(
     existing: Option<&str>,
     section: &str,
     version: &str,
+    folded: Option<&str>,
     final_release: bool,
 ) -> String {
     let existing = existing.unwrap_or("# Changelog\n");
@@ -383,7 +407,8 @@ fn update_changelog(
         let heading = candidate.lines().next().unwrap_or_default();
         let exact = heading == format!("## {version}");
         let prerelease = final_release && heading.starts_with(&format!("## {version}-"));
-        if !exact && !prerelease {
+        let replaced = folded.is_some_and(|folded| heading == format!("## {folded}"));
+        if !exact && !prerelease && !replaced {
             kept.push(candidate.trim());
         }
     }
@@ -411,6 +436,7 @@ mod tests {
             Some(existing),
             "## 1.2.0\n\n### Features\n\n- Final.",
             "1.2.0",
+            None,
             true,
         );
         assert!(output.contains("## 1.2.0\n"));
@@ -424,6 +450,7 @@ mod tests {
             None,
             "## 1.0.1\n\n### Fixes\n\n- Correct a defect.",
             "1.0.1",
+            None,
             true,
         );
         assert_eq!(
