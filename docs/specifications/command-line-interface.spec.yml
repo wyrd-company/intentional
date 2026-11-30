@@ -266,14 +266,16 @@ commands:
         the intents it consumed, gains the pending ones, and its bump is
         recomputed over all of them. Its changelog section is replaced and
         only the pending intent files are deleted. plan and status show the
-        same folded release. With no pending intent, nothing is applied.
+        same folded release. With no pending intent, nothing is applied. The
+        waiting release consumed only the intents whose changelog entries its
+        version commit wrote; an intent deleted without one was withdrawn.
       - >-
         A pending intent that reuses the id of an intent the waiting release
         consumed, with other content, fails apply, plan, and check with
         `intent-id-reused`. Apply with pending intents fails with
         `release-awaits-tags` while a channel release would replace a final
         release that waits for its tags, while a waiting release already has
-        some of its identity tags, or while a release lacks the primary tags
+        some of its identity tags, including a workspace tag, or while a release lacks the primary tags
         of some of its Release Units; a channel plan fails the same way.
   - name: stamp
     summary: Write computed versions into injected projections.
@@ -439,6 +441,9 @@ commands:
         commit. Without --plan, a final release that Intentional 0.5.0 or
         earlier applied over a waiting release is recovered as that version
         applied it when the release commit materializes it and not the fold.
+        With --plan, when folding and replacing the waiting release cover
+        different intents, only the plan of the release the release commit
+        materializes is accepted.
   - name: check
     summary: Validate the Release Workspace and its working-tree Release Model.
     mode: non-interactive

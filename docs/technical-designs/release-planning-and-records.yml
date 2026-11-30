@@ -43,9 +43,12 @@ proposed-design:
     that a final-version primary tag marks. Its version commit is the first
     that removes Change Intents and rewrites the changelog of a Release Unit
     to lead with a final version that no primary tag at or before the
-    commit's parent establishes, and HEAD still leads with that version. A
-    commit that removes intents without such a rewrite withdraws them, even
-    when it also corrects an established section, and is passed over.
+    commit's parent establishes, with the entry of a removed intent in that
+    version's section, and HEAD still leads with that version. The version
+    commit consumed the removed intents whose entries, as `apply` renders
+    them, are in the leading section of a Release Unit they claim. A commit
+    that removes intents without such entries withdraws them, even when it
+    also edits a changelog section, and is passed over.
     Because its intents are not yet consumed, a final plan made while it
     waits and while any intent is pending folds the pending intents into it:
     the plan covers the intents the waiting release removed, including those
@@ -65,7 +68,9 @@ proposed-design:
     pending intents, and a channel plan likewise, refuse with
     `release-awaits-tags` while a release would be replaced before its tags
     establish it: a channel release over a waiting final release, a release
-    over a waiting release that any of its identity tags already names, or a
+    over a waiting release that any of its identity tags already names,
+    including a workspace tag on a commit since its version commit's parent,
+    or a
     release over a release that some of its Release Units' primary tags
     establish while HEAD still leads another of its Release Units with a
     version whose primary tag is missing. Its remaining tags are created at
@@ -76,10 +81,13 @@ proposed-design:
     whose plan has the recorded digest, else the first the release commit
     materializes. A release tagged from a sealed plan names its tagging
     version, which can be newer than the version that planned it, and builds
-    of the fold made before its release carry 0.5.0. Tagging with a sealed
-    plan accepts either rebuild, and tagging without one recovers the
-    replacing release when the release commit materializes it and not the
-    fold.
+    of the fold made before its release carry 0.5.0. A rebuild that fails,
+    as a fold does over an intent path the waiting release reused, leaves
+    the other to try. When the two rebuilds cover the same intents, tagging
+    with a sealed plan accepts either; when they differ, it accepts only the
+    plan of the rebuild the release commit materializes, if one does.
+    Tagging without a plan recovers the replacing release when the release
+    commit materializes it and not the fold.
 
   release-identity: >-
     Release identity binds the plan digest, producing Intentional version, source
