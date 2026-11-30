@@ -8,7 +8,12 @@
 //! omits an intent that was pending before its version commit.
 
 use assert_cmd::Command;
+use intentional_core::{
+    canonical_json, sha256_digest, Config, Generator, Intent, PlanReleaseUnit, PlanSource, PlanTag,
+    ReleasePlan,
+};
 use predicates::prelude::*;
+use serde::Serialize;
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -425,19 +430,110 @@ fn status_reports_the_folded_release_and_only_pending_intents() {
     assert_eq!(status["release_units"][0]["bump"], "minor");
 }
 
-/// A release made by Intentional 0.5.0 and earlier on top of a waiting
-/// release replaced its changelog section. Verification rebuilds it the way
-/// its producing version made it, so it still verifies, while a release this
-/// version made the same way fails.
-#[test]
-fn a_release_that_replaced_a_waiting_release_verifies_under_its_producing_version() {
-    let (repo, _) = raced("minor");
+/// The plan Intentional 0.5.0 made over the raced release: intent C alone,
+/// replacing the waiting 1.3.0, sealed under generator 0.5.0.
+fn replacing_plan(repo: &TestRepo) -> PathBuf {
+    let config = Config::load(&repo.root).expect("config");
+    let intents = Intent::load_all(&repo.root, &config).expect("intents");
+    let plan = ReleasePlan::from_inputs(&repo.root, &config, &intents, None).expect("plan");
+    let plan = reseal_plan_with_generator(plan, "0.5.0");
+    let path = repo.temp.path().join("replacing-plan.json");
+    fs::write(&path, plan.encode().expect("encode plan")).expect("write plan");
+    path
+}
+
+/// Commit the release 0.5.0 applied over the raced release: the 1.3.0
+/// section holds Change C alone.
+fn commit_replacing_release(repo: &TestRepo) {
     repo.write(
         "CHANGELOG.md",
         "# Changelog\n\n## 1.3.0\n\n### Features\n\n- Change C\n\n## 1.2.0\n\n### Features\n\n- Earlier release.\n",
     );
     fs::remove_file(repo.root.join(".intentional/intents/change-c.md")).expect("remove intent");
     repo.commit("release 1.3.0 as Intentional 0.5.0 applied it");
+}
+
+#[derive(Serialize)]
+struct PlanDigestPayload<'a> {
+    #[serde(rename = "$schema", skip_serializing_if = "Option::is_none")]
+    schema: &'a Option<String>,
+    contract: &'a str,
+    generator: &'a Generator,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: &'a Option<PlanSource>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    channel: &'a Option<String>,
+    release_units: &'a [PlanReleaseUnit],
+    tags: &'a [PlanTag],
+    tag_order: &'a [String],
+}
+
+fn reseal_plan_with_generator(mut plan: ReleasePlan, generator_version: &str) -> ReleasePlan {
+    plan.generator.version = generator_version.to_owned();
+    let payload = PlanDigestPayload {
+        schema: &plan.schema,
+        source: &plan.source,
+        contract: &plan.contract,
+        generator: &plan.generator,
+        channel: &plan.channel,
+        release_units: &plan.release_units,
+        tags: &plan.tags,
+        tag_order: &plan.tag_order,
+    };
+    plan.digest = sha256_digest(canonical_json(&payload).expect("canonical JSON").as_bytes());
+    plan
+}
+
+/// A release Intentional 0.5.0 planned, applied, and tagged over a waiting
+/// release replaced its changelog section. Its sealed plan still tags, and
+/// its record still verifies with every guarantee, because both rebuild it
+/// the way 0.5.0 made it.
+#[test]
+fn a_release_intentional_0_5_0_made_over_a_waiting_release_tags_and_verifies() {
+    let (repo, _) = raced("minor");
+    let plan = replacing_plan(&repo);
+    commit_replacing_release(&repo);
+
+    repo.cli()
+        .args(["tag", "--dry-run", "--plan"])
+        .arg(&plan)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "create annotated tag sample@1.3.0",
+        ));
+    repo.cli()
+        .args(["tag", "--plan"])
+        .arg(&plan)
+        .assert()
+        .success();
+    let current = format!("generator: intentional {}", env!("CARGO_PKG_VERSION"));
+    let message = repo
+        .message("sample@1.3.0")
+        .replace(&current, "generator: intentional 0.5.0");
+    repo.forge("sample@1.3.0", &message);
+
+    let report = repo.verify("sample@1.3.0");
+    assert!(codes(&report, "advisory").is_empty(), "{report:#}");
+    assert_eq!(
+        report["guarantees"],
+        serde_json::json!([
+            "tag-record",
+            "plan-reconstruction",
+            "materialized-source",
+            "identity-tags"
+        ]),
+        "{report:#}"
+    );
+}
+
+/// A release this version tags over a changelog that replaced the waiting
+/// release fails: it recovers the folded release, which the commit does not
+/// materialize.
+#[test]
+fn a_release_this_version_tags_over_a_replaced_waiting_release_fails() {
+    let (repo, _) = raced("minor");
+    commit_replacing_release(&repo);
     repo.cli().arg("tag").assert().success();
 
     let (code, report) = repo.verify_report("sample@1.3.0");
@@ -446,17 +542,160 @@ fn a_release_that_replaced_a_waiting_release_verifies_under_its_producing_versio
         codes(&report, "error").contains(&"materialized-tree-mismatch".to_owned()),
         "{report:#}"
     );
+}
 
-    let current = format!("generator: intentional {}", env!("CARGO_PKG_VERSION"));
-    let message = repo
-        .message("sample@1.3.0")
-        .replace(&current, "generator: intentional 0.4.1");
-    repo.forge("sample@1.3.0", &message);
-    let (code, report) = repo.verify_report("sample@1.3.0");
-    assert_eq!(code, Some(0), "{report:#}");
-    assert!(codes(&report, "error").is_empty(), "{report:#}");
+#[test]
+fn a_withdrawn_intent_does_not_hide_the_waiting_release() {
+    let repo = baselined();
+    repo.apply_release("plan.json", "release 1.3.0");
+    repo.intent("change-c", "minor", "Change C");
+    repo.intent("change-d", "patch", "Change D");
+    repo.git(&["rm", "-q", ".intentional/intents/change-d.md"]);
+    repo.commit("withdraw change D");
+
+    let (_, plan) = repo.apply_release("folded-plan.json", "release 1.3.0 with change C");
     assert_eq!(
-        codes(&report, "advisory"),
-        ["producing-version-differs".to_owned()]
+        plan["release_units"][0]["contributing_intent_ids"],
+        serde_json::json!(["change-a", "change-b", "change-c"])
     );
+    assert_eq!(
+        section(&repo.read("CHANGELOG.md"), "1.3.0"),
+        "\n### Features\n\n- Change A\n- Change C\n\n### Fixes\n\n- Change B\n\n"
+    );
+    repo.cli().arg("tag").assert().success();
+    repo.verify("sample@1.3.0");
+}
+
+#[test]
+fn a_channel_release_refuses_a_waiting_final_release() {
+    let repo = baselined();
+    repo.apply_release("plan.json", "release 1.3.0");
+    repo.intent("change-c", "minor", "Change C");
+
+    for command in ["plan", "apply"] {
+        repo.cli()
+            .args([command, "--channel", "beta"])
+            .assert()
+            .code(1)
+            .stderr(predicate::str::contains("[release-awaits-tags]"))
+            .stderr(predicate::str::contains("sample 1.3.0"));
+    }
+    repo.git(&["switch", "-q", "--detach", "HEAD~1"]);
+    repo.cli().arg("tag").assert().success();
+    repo.git(&["switch", "-q", "main"]);
+    repo.cli()
+        .args(["apply", "--channel", "beta"])
+        .assert()
+        .success();
+    assert!(repo.read("CHANGELOG.md").contains("## 1.4.0-beta.1\n"));
+}
+
+#[test]
+fn a_reused_intent_id_is_refused_instead_of_dropped() {
+    let repo = baselined();
+    repo.apply_release("plan.json", "release 1.3.0");
+    repo.intent("change-a", "minor", "Another change A");
+
+    for command in ["plan", "apply", "check"] {
+        repo.cli()
+            .arg(command)
+            .assert()
+            .code(1)
+            .stderr(predicate::str::contains("[intent-id-reused]"))
+            .stderr(predicate::str::contains(".intentional/intents/change-a.md"));
+    }
+    repo.git(&[
+        "mv",
+        ".intentional/intents/change-a.md",
+        ".intentional/intents/change-e.md",
+    ]);
+    repo.commit("rename the reused intent");
+    let (_, plan) = repo.apply_release("folded-plan.json", "release 1.3.0 with change E");
+    assert_eq!(
+        plan["release_units"][0]["contributing_intent_ids"],
+        serde_json::json!(["change-a", "change-b", "change-e"])
+    );
+}
+
+const PHASED_CONFIG: &str = r#"contract: contract-2
+settings:
+  internal-dependency-bump: patch
+release-units:
+  alpha:
+    path: alpha
+    projections:
+      - adapter: npm
+        file: package.json
+        mode: committed
+    tags:
+      primary:
+        role: primary
+        template: '{id}@{version}'
+  beta:
+    path: beta
+    projections:
+      - adapter: npm
+        file: package.json
+        mode: committed
+    tags:
+      primary:
+        role: primary
+        template: '{id}@{version}'
+        require-phase: after-publication
+"#;
+
+/// A release of two Release Units whose primary tags `tag` creates in two
+/// phases waits for the second phase until it is tagged.
+#[test]
+fn a_partly_tagged_release_refuses_another_apply_until_its_tags_finish() {
+    let repo = TestRepo::new();
+    for unit in ["alpha", "beta"] {
+        repo.write(
+            &format!("{unit}/package.json"),
+            &format!("{{\n  \"name\": \"{unit}\",\n  \"version\": \"1.0.0\"\n}}\n"),
+        );
+        repo.write(
+            &format!("{unit}/CHANGELOG.md"),
+            "# Changelog\n\n## 1.0.0\n\n### Features\n\n- First release.\n",
+        );
+    }
+    repo.write(".intentional/config.yml", PHASED_CONFIG);
+    repo.write(".intentional/intents/.gitkeep", "");
+    repo.commit("add fixture");
+    repo.git(&["tag", "alpha@1.0.0"]);
+    repo.git(&["tag", "beta@1.0.0"]);
+    repo.write(
+        ".intentional/intents/both.md",
+        "---\nalpha: minor\nbeta: minor\n---\n\nChange both\n",
+    );
+    repo.commit("add intent both");
+    repo.apply_release("plan.json", "release alpha and beta 1.1.0");
+    repo.cli().arg("tag").assert().success();
+    let release = repo.git(&["rev-parse", "HEAD"]);
+    repo.write(
+        ".intentional/intents/later.md",
+        "---\nbeta: minor\n---\n\nChange beta later\n",
+    );
+    repo.commit("add intent later");
+
+    repo.cli()
+        .arg("apply")
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("[release-awaits-tags]"))
+        .stderr(predicate::str::contains("beta@1.1.0"))
+        .stderr(predicate::str::contains(release.as_str()));
+
+    repo.git(&["switch", "-q", "--detach", &release]);
+    repo.cli()
+        .args(["tag", "--phase", "after-publication"])
+        .assert()
+        .success();
+    repo.git(&["switch", "-q", "main"]);
+    let (_, plan) = repo.apply_release("next.json", "release beta 1.2.0");
+    assert_eq!(plan["release_units"][0]["id"], "beta");
+    assert_eq!(plan["release_units"][0]["new_version"], "1.2.0");
+    assert!(repo.read("beta/CHANGELOG.md").contains("## 1.1.0\n"));
+    repo.verify("alpha@1.1.0");
+    repo.verify("beta@1.1.0");
 }

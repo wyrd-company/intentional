@@ -21,7 +21,7 @@ use crate::error::{Error, Result};
 use crate::materialize::Checkout;
 use crate::tag::{materialized_release_parent, recover_deleted_intents, render_tag};
 use crate::tag_record::TagRecord;
-use semver::Version;
+use crate::waiting::fold_semantics;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -375,18 +375,26 @@ fn reconstruct(
         None => recover_deleted_intents(release.root(), &config)?.1,
     };
     let planned = Checkout::of(repository, source)?;
-    let apply = ApplyResult::build_released(planned.root(), channel, folds(record))?;
-    Ok(Reconstruction { apply, source })
-}
-
-/// Whether the Intentional version that produced `record` folds pending
-/// intents into an applied release that waits for its tags. Intentional 0.5.0
-/// and earlier replaced that release's changelog section instead. This
-/// version folds, including a build that still carries the version 0.5.0.
-fn folds(record: &TagRecord) -> bool {
     let producing = producing_version(record);
-    producing == crate::VERSION
-        || Version::parse(producing).map_or(true, |producing| producing > Version::new(0, 5, 0))
+    let mut first = None;
+    for &fold in fold_semantics(producing) {
+        let apply = match ApplyResult::build_released(planned.root(), channel, fold) {
+            Ok(apply) => apply,
+            Err(_) if first.is_some() => continue,
+            Err(error) => return Err(error),
+        };
+        if apply
+            .plan
+            .candidate_digests(producing)?
+            .contains(&record.plan_digest)
+        {
+            return Ok(Reconstruction { apply, source });
+        }
+        first.get_or_insert(apply);
+    }
+    let apply =
+        first.ok_or_else(|| Error::Validation("no fold semantics to rebuild with".to_owned()))?;
+    Ok(Reconstruction { apply, source })
 }
 
 /// The channel name of a channel version, `<channel>.<iteration>`.

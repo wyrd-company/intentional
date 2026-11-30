@@ -272,12 +272,17 @@ impl ChangelogEntry {
 impl ReleasePlan {
     /// Build a release plan from workspace state. A final release folds the
     /// pending intents into an applied release that waits for its tags, so
-    /// the plan covers that release's intents as well.
+    /// the plan covers that release's intents as well; a channel release
+    /// refuses a release that still waits for its tags, as `apply` does.
     pub fn build(root: &Path, channel: Option<&str>) -> Result<Self> {
         let config = Config::load(root)?;
         let mut intents = Intent::load_all(root, &config)?;
-        if channel.is_none() {
-            intents = crate::waiting::fold_pending(root, &config, &intents)?.0;
+        match channel {
+            None => intents = crate::waiting::fold_pending(root, &config, &intents)?.0,
+            Some(_) if !intents.is_empty() => {
+                crate::waiting::refuse_waiting_release(root, &config, channel)?;
+            }
+            Some(_) => {}
         }
         Self::from_inputs(root, &config, &intents, channel)
     }

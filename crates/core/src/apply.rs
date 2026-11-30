@@ -17,7 +17,7 @@ use crate::model::{Adapter, ProjectionMode};
 use crate::ownership::check_physical_ownership;
 use crate::plan::{PlanReleaseUnit, ReleasePlan};
 use crate::projection_file::normalized;
-use crate::waiting::fold_pending;
+use crate::waiting::{fold_pending, refuse_waiting_release};
 use crate::workspace_files::{contained, write_contained, EditTree, SharedVersions};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -47,15 +47,14 @@ pub struct ApplyResult {
 }
 
 impl ApplyResult {
-    /// Plan all release tree mutations.
+    /// Plan all release tree mutations. A release that still waits for some
+    /// of its tags refuses an apply that would replace it.
     pub fn build(root: &Path, channel: Option<&str>) -> Result<Self> {
-        Self::build_as(
-            root,
-            Config::load(root)?,
-            Interpretation::Current,
-            channel,
-            true,
-        )
+        let config = Config::load(root)?;
+        if !Intent::load_all(root, &config)?.is_empty() {
+            refuse_waiting_release(root, &config, channel)?;
+        }
+        Self::build_as(root, config, Interpretation::Current, channel, true)
     }
 
     /// Plan the release tree mutations of a Release that `verify` rebuilds,

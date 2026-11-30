@@ -14,7 +14,7 @@ use crate::plan::{Generator, PlanSource, ReleasePlan};
 use crate::status::read_projection_version;
 use crate::tag_record::{baseline_digest, TagRecord};
 use crate::version::VersionRepository;
-use crate::waiting::{merge_intents, release_boundaries, WaitingRelease};
+use crate::waiting::{fold_semantics, merge_intents, release_boundaries, WaitingRelease};
 use crate::workspace_files::{contained, read_contained};
 use semver::Version;
 use std::collections::{BTreeMap, BTreeSet};
@@ -302,7 +302,7 @@ pub(crate) fn refuse_omitted_intents(root: &Path, config: &Config) -> Result<()>
     };
     let repository = gix::discover(root)
         .map_err(|error| Error::Git(format!("failed to discover repository: {error}")))?;
-    let omitted = waiting.omitted(&repository, &Intent::load_all(root, config)?)?;
+    let omitted = waiting.omitted(&repository, config, &Intent::load_all(root, config)?)?;
     if omitted.is_empty() {
         return Ok(());
     }
@@ -684,21 +684,6 @@ fn supplied_release_plan(
         }
         Some(_) => {}
         None => {
-            let (intents, source) = release_inputs(root, config, &repository, versions, channel)?;
-            if let Some(supplied) = &plan.source {
-                if source.as_ref() != Some(supplied) {
-                    return Err(Error::Validation(match source {
-                        Some(source) => format!(
-                            "supplied release plan source {} is not {}, the commit the release was planned from",
-                            supplied.commit, source.commit
-                        ),
-                        None => format!(
-                            "supplied release plan source {} is not the commit the release was planned from; the release commit has no parent",
-                            supplied.commit
-                        ),
-                    }));
-                }
-            }
             let excluded_target = match partial_digest {
                 Some(_) => Some(
                     repository
@@ -708,17 +693,42 @@ fn supplied_release_plan(
                 ),
                 None => None,
             };
-            let expected = ReleasePlan::from_inputs_before(
-                root,
-                config,
-                &intents,
-                channel,
-                excluded_target,
-                Some(plan.generator.version.as_str()),
-                None,
-            )?
-            .with_optional_members_of(&plan)?;
-            if expected != plan {
+            // A plan from Intentional 0.5.0 or earlier replaced a release
+            // waiting for its tags instead of folding it.
+            let mut matched = false;
+            for &fold in fold_semantics(&plan.generator.version) {
+                let (intents, source) =
+                    release_inputs(root, config, &repository, versions, channel, fold)?;
+                if let Some(supplied) = &plan.source {
+                    if source.as_ref() != Some(supplied) {
+                        return Err(Error::Validation(match source {
+                            Some(source) => format!(
+                                "supplied release plan source {} is not {}, the commit the release was planned from",
+                                supplied.commit, source.commit
+                            ),
+                            None => format!(
+                                "supplied release plan source {} is not the commit the release was planned from; the release commit has no parent",
+                                supplied.commit
+                            ),
+                        }));
+                    }
+                }
+                let expected = ReleasePlan::from_inputs_before(
+                    root,
+                    config,
+                    &intents,
+                    channel,
+                    excluded_target,
+                    Some(plan.generator.version.as_str()),
+                    None,
+                )?
+                .with_optional_members_of(&plan)?;
+                if expected == plan {
+                    matched = true;
+                    break;
+                }
+            }
+            if !matched {
                 return Err(Error::Validation(
                     "supplied release plan does not match the release recovered from intents"
                         .to_owned(),
@@ -781,7 +791,7 @@ fn recovered_release_plan(
 ) -> Result<ReleasePlan> {
     let repository = gix::discover(root)
         .map_err(|error| Error::Git(format!("failed to discover repository: {error}")))?;
-    let (intents, source) = release_inputs(root, config, &repository, versions, channel)?;
+    let (intents, source) = release_inputs(root, config, &repository, versions, channel, true)?;
     let partial_digest = existing_head_release_digest(&repository, config)?;
     let excluded_target = match &partial_digest {
         Some(_) => Some(
@@ -818,14 +828,16 @@ fn recovered_release_plan(
 /// commit materializes a plan computed from its parent: the commit before the
 /// one that deleted the intents, or, for a channel release, which keeps its
 /// intents, the commit before the one that materialized the release versions.
-/// A final release whose parent is itself an applied release waiting for its
-/// tags folded that release, so its intents include that release's.
+/// With `fold`, a final release whose parent is itself an applied release
+/// waiting for its tags folded that release, so its intents include that
+/// release's.
 fn release_inputs(
     root: &Path,
     config: &Config,
     repository: &gix::Repository,
     versions: &BTreeMap<String, String>,
     channel: Option<&str>,
+    fold: bool,
 ) -> Result<(Vec<Intent>, Option<PlanSource>)> {
     let (intents, source_commit) = match channel {
         Some(_) => (
@@ -834,8 +846,13 @@ fn release_inputs(
         ),
         None => {
             let (intents, parent) = recover_deleted_intents(root, config)?;
-            let boundaries = release_boundaries(root, config)?;
-            let intents = match WaitingRelease::at(repository, config, &boundaries, parent)? {
+            let folded = if fold {
+                let boundaries = release_boundaries(root, config)?;
+                WaitingRelease::at(repository, config, &boundaries, parent)?
+            } else {
+                None
+            };
+            let intents = match folded {
                 Some(folded) => merge_intents(intents, folded.consumed),
                 None => intents,
             };
