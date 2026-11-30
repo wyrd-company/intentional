@@ -11,7 +11,7 @@
 
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::intent::Intent;
+use crate::intent::{Intent, INTENTS_PATH};
 use crate::tag::{changelog_version_at, deleted_intents_between};
 use crate::version::VersionRepository;
 use semver::Version;
@@ -21,6 +21,10 @@ use std::path::{Path, PathBuf};
 /// An applied final release that no release tag establishes yet.
 #[derive(Debug)]
 pub(crate) struct WaitingRelease {
+    /// The latest first-parent commit that applied the release.
+    pub(crate) version_commit: gix::ObjectId,
+    /// The parent of `version_commit`, from which that apply was planned.
+    pub(crate) source: gix::ObjectId,
     /// Every intent the release has removed since the latest release tags,
     /// through each apply folded into it, in filename order.
     pub(crate) consumed: Vec<Intent>,
@@ -109,9 +113,53 @@ impl WaitingRelease {
             consumed = merge_intents(consumed, folded.consumed);
         }
         Ok(Some(Self {
+            version_commit: release.id,
+            source: parent.id,
             consumed,
             versions,
         }))
+    }
+
+    /// Ids of `pending` intents that were already pending at the source of
+    /// this release, so its apply should have consumed them. A change merged
+    /// before the version commit landed leaves such an intent behind.
+    pub(crate) fn omitted(
+        &self,
+        repository: &gix::Repository,
+        pending: &[Intent],
+    ) -> Result<Vec<String>> {
+        let tree = find_commit(repository, self.source)?
+            .tree()
+            .map_err(|error| Error::Git(format!("failed to read release source tree: {error}")))?;
+        let mut omitted = Vec::new();
+        for intent in pending {
+            let path = Path::new(INTENTS_PATH).join(format!("{}.md", intent.id));
+            if tree
+                .lookup_entry_by_path(&path)
+                .map_err(|error| {
+                    Error::Git(format!("failed to look up {}: {error}", path.display()))
+                })?
+                .is_some()
+            {
+                omitted.push(intent.id.clone());
+            }
+        }
+        Ok(omitted)
+    }
+
+    /// The refusal for a release that omits the intents `omitted`.
+    pub(crate) fn omission_error(&self, omitted: &[String]) -> Error {
+        let versions = self
+            .versions
+            .iter()
+            .map(|(id, version)| format!("{id} {version}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Error::Validation(format!(
+            "[{OMITTED_INTENT_CODE}] the applied release waiting for its tags ({versions}) omits pending intents {}, which were pending before its version commit {}; run `intentional apply` to fold them into the release, commit, and tag that commit",
+            omitted.join(", "),
+            self.version_commit
+        ))
     }
 }
 
@@ -126,6 +174,9 @@ pub(crate) fn release_boundaries(root: &Path, config: &Config) -> Result<BTreeSe
     }
     Ok(boundaries)
 }
+
+/// Diagnostic code for a waiting release that omits an earlier pending intent.
+pub(crate) const OMITTED_INTENT_CODE: &str = "release-omits-intent";
 
 /// The intents a final release planned at HEAD of `root` covers: the
 /// `pending` intents, and, when any intent is pending and an applied release

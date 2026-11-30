@@ -1533,11 +1533,34 @@ fn verify_fails_when_the_release_commit_keeps_a_consumed_intent() {
     repo.cli().arg("apply").assert().success();
     repo.write(".intentional/intents/sample-otter-0002.md", &kept);
     repo.commit("apply release but keep one intent");
+    // `tag` refuses a release that omits an intent pending before it, so
+    // tag the release with the intent consumed and move its tags here.
+    repo.cli()
+        .arg("tag")
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("[release-omits-intent]"));
+    let keeping = git(&repo.root, &["rev-parse", "HEAD"]);
+    git(
+        &repo.root,
+        &["rm", "-q", ".intentional/intents/sample-otter-0002.md"],
+    );
+    let tree = git(&repo.root, &["write-tree"]);
+    let consuming = git(
+        &repo.root,
+        &["commit-tree", &tree, "-p", "HEAD~1", "-m", "apply release"],
+    );
+    git(&repo.root, &["reset", "-q", "--hard", &consuming]);
     repo.cli().arg("tag").assert().success();
     repo.cli()
         .args(["tag", "--phase", "after-publication"])
         .assert()
         .success();
+    git(&repo.root, &["reset", "-q", "--hard", &keeping]);
+    for name in ["sample-library@1.3.0", "mirror@1.3.0", "0.0.1"] {
+        let message = repo.message(name);
+        repo.forge(name, &keeping, &message);
+    }
     let report = assert_fails_with(&repo, "sample-library@1.3.0", "materialized-tree-mismatch");
     assert!(
         report

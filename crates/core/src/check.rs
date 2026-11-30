@@ -11,12 +11,13 @@ use crate::intent::Intent;
 use crate::model::{Adapter, ProjectionMode};
 use crate::plan::ReleasePlan;
 use crate::status::{read_projection_version, WorkspaceStatus};
-use crate::tag::release_version;
+use crate::tag::{refuse_omitted_intents, release_version};
 use crate::workspace_files::read_contained;
 use std::path::Path;
 
 /// Validate configuration, intent references, tag records, baselines,
-/// committed projection versions, and deterministic plan generation.
+/// committed projection versions, an applied release waiting for its tags
+/// that omits an earlier pending intent, and deterministic plan generation.
 pub fn check_workspace(root: &Path) -> Result<()> {
     let config = Config::load(root)?;
     Intent::load_all(root, &config)?;
@@ -47,6 +48,7 @@ pub fn check_workspace(root: &Path) -> Result<()> {
             drift.join("; ")
         )));
     }
+    refuse_omitted_intents(root, &config)?;
     let first = ReleasePlan::build(root, None)?.encode()?;
     let second = ReleasePlan::build(root, None)?.encode()?;
     if first != second {

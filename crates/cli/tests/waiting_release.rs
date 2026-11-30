@@ -4,7 +4,8 @@
 // ---
 
 //! An applied release that waits for its tags: `apply` folds the intents
-//! still pending into it.
+//! still pending into it, and `tag` and `check` refuse a waiting release that
+//! omits an intent that was pending before its version commit.
 
 use assert_cmd::Command;
 use predicates::prelude::*;
@@ -316,6 +317,45 @@ fn a_second_fold_keeps_every_earlier_intent() {
         section(&repo.read("CHANGELOG.md"), "1.3.0"),
         "\n### Features\n\n- Change A\n- Change C\n\n### Fixes\n\n- Change B\n- Change D\n\n"
     );
+    repo.cli()
+        .args(["tag", "--plan"])
+        .arg(&plan_path)
+        .assert()
+        .success();
+    repo.verify("sample@1.3.0");
+}
+
+#[test]
+fn tag_and_check_refuse_a_waiting_release_that_omits_a_raced_intent() {
+    let (repo, first_plan) = raced("minor");
+    let refusal = || {
+        predicate::str::contains("[release-omits-intent]")
+            .and(predicate::str::contains("change-c"))
+            .and(predicate::str::contains("intentional apply"))
+    };
+
+    repo.cli().arg("check").assert().failure().stderr(refusal());
+    repo.cli()
+        .args(["tag", "--dry-run"])
+        .assert()
+        .failure()
+        .stderr(refusal());
+    repo.cli()
+        .args(["tag", "--dry-run", "--plan"])
+        .arg(&first_plan)
+        .assert()
+        .failure()
+        .stderr(refusal());
+    assert_eq!(repo.git(&["tag", "--list"]), "sample@1.2.0");
+}
+
+#[test]
+fn an_intent_added_after_the_version_commit_does_not_block_its_tags() {
+    let repo = baselined();
+    let (plan_path, _) = repo.apply_release("plan.json", "release 1.3.0");
+    repo.intent("change-c", "minor", "Change C");
+
+    repo.cli().arg("check").assert().success();
     repo.cli()
         .args(["tag", "--plan"])
         .arg(&plan_path)

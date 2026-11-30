@@ -108,6 +108,9 @@ impl TagResult {
             .map(|(id, version)| (id.clone(), version.to_string()))
             .collect::<BTreeMap<_, _>>();
         verify_version_projections(root, &config, &release_unit_versions)?;
+        if channel.is_none() {
+            refuse_omitted_intents(root, &config)?;
+        }
         let plan = match plan_path {
             Some(path) => {
                 supplied_release_plan(root, &config, &release_unit_versions, channel, path)?
@@ -289,6 +292,21 @@ impl TagResult {
         }
         Ok(())
     }
+}
+
+/// Refuse an applied release waiting for its tags at HEAD that omits an
+/// intent pending before its version commit.
+pub(crate) fn refuse_omitted_intents(root: &Path, config: &Config) -> Result<()> {
+    let Some(waiting) = WaitingRelease::at_head(root, config)? else {
+        return Ok(());
+    };
+    let repository = gix::discover(root)
+        .map_err(|error| Error::Git(format!("failed to discover repository: {error}")))?;
+    let omitted = waiting.omitted(&repository, &Intent::load_all(root, config)?)?;
+    if omitted.is_empty() {
+        return Ok(());
+    }
+    Err(waiting.omission_error(&omitted))
 }
 
 /// Every configured tag of the Release Units and workspace tags in `versions`,
