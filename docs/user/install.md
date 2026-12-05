@@ -151,21 +151,25 @@ GitHub's independently signed proof.
 
 ## GitHub Actions
 
-The repository is also a composite GitHub Action for release automation. Pin
-the `uses` reference and the installed binary to a released bare Semantic
-Versioning tag:
+Replace `<release-tag>` with the version tag of the Action you want to run.
 
 ```yaml
-- uses: wyrd-company/intentional@0.1.2
+- uses: wyrd-company/intentional@<release-tag>
   with:
-    intentional-version: 0.1.2
     command: check
 ```
 
-The Action currently supports Linux x64 and arm64 runners. It downloads the
-matching native GitHub Release binary, places it on `PATH`, and runs one
-Intentional command. The Action is plumbing for an existing release workflow;
-it does not publish packages or own higher-level release choreography.
+| `intentional-version` | Binary version |
+| --- | --- |
+| Omitted | The version in `Cargo.toml` at the Action's own commit. |
+| A pin such as `0.5.1` | The specified release. |
+| `latest` | The latest GitHub Release, downloaded on every run. |
+
+For a specific version, the Action uses an exact `intentional` match on `PATH`.
+
+When it downloads a GitHub Release binary, the Action verifies its checksum.
+
+The Action runs one Intentional command on Linux x64 and arm64 runners.
 
 ## From source
 
