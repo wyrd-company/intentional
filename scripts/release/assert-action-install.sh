@@ -57,7 +57,10 @@ cat >"$temporary/intentional-stub" <<'EOF'
 #!/usr/bin/env bash
 [[ "$*" == "--version" ]] || exit 1
 printf '%s\n' "$*" >"$VERSION_LOG"
-printf 'intentional %s\n' "$STUB_VERSION"
+if [[ "$STUB_VERSION_BEHAVIOR" != silent ]]; then
+  printf 'intentional %s\n' "$STUB_VERSION"
+fi
+[[ "$STUB_VERSION_BEHAVIOR" != fail ]]
 EOF
 chmod +x "$temporary/bin/curl" "$temporary/intentional-stub"
 
@@ -79,7 +82,8 @@ run_install() {
       TMPDIR="$temporary" RUNNER_TEMP="$temporary/runner" \
       RELEASE_BASE="$release_base" ASSET="$asset" FIXTURE_DIR="$temporary" \
       DOWNLOAD_LOG="$temporary/download.log" VERSION_LOG="$temporary/version.log" \
-      STUB_VERSION="$installed" bash "$temporary/install.sh"
+      STUB_VERSION="$installed" STUB_VERSION_BEHAVIOR="${STUB_VERSION_BEHAVIOR:-normal}" \
+      bash "$temporary/install.sh"
   )
 }
 
@@ -110,6 +114,10 @@ assert_reuse "$default" "$version"
 assert_download "$default" "0.0.0" "$releases/download/$version" "different installed version"
 assert_download "$default" "${version}0" "$releases/download/$version" "longer installed version"
 assert_download "$default" "" "$releases/download/$version" "missing binary"
+STUB_VERSION_BEHAVIOR=fail assert_download "$default" "$version" "$releases/download/$version" "failed version probe"
+[[ -s "$temporary/version.log" ]] || fail "the failing version probe was not run"
+STUB_VERSION_BEHAVIOR=silent assert_download "$default" "$version" "$releases/download/$version" "silent version probe"
+[[ -s "$temporary/version.log" ]] || fail "the silent version probe was not run"
 
 # Explicit inputs still work without reading an Action manifest.
 assert_reuse "1.2.3" "1.2.3" "$temporary"
