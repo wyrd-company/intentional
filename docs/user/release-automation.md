@@ -35,9 +35,16 @@ never invoke the create path.
 
 ## GitHub Action
 
-The plumbing action downloads a released Linux binary and runs one command.
-Pin it to a plain SemVer tag. The action exposes canonical `plan` JSON and a
+The GitHub Action reuses or downloads a Linux binary and runs one command.
+
+By default, it uses the Intentional version of the Action ref you use.
+
+See [GitHub Actions][action-install] for the `intentional-version` input.
+
+Pin the Action to a plain SemVer tag. It exposes canonical `plan` JSON and a
 changed-release-unit boolean. It accepts `status`, `plan`, `stamp`, `apply`, and
 `tag`; `channel` applies to release commands, `prerelease` applies to `stamp`,
 `phase` applies to `tag` and passes `--phase`, and `dry-run` applies to
 mutating commands.
+
+[action-install]: https://wyrd.foo/docs/intentional/install#github-actions

@@ -65,6 +65,7 @@ tasks:
       - scripts/release/assert-linux-gnu-baseline-provenance.sh
       - scripts/release/assert-consumer-contract.sh
       - scripts/release/assert-action-inputs.sh
+      - scripts/release/assert-action-install.sh
       - scripts/release/test-self-hosted-tag.sh
 
   self-release:verify:
