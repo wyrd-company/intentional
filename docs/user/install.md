@@ -151,7 +151,7 @@ GitHub's independently signed proof.
 
 ## GitHub Actions
 
-Replace `<release-tag>` with the version tag of the Action you want to run.
+Use a released SemVer tag such as `0.6.0` for `<release-tag>`, without a `v` prefix.
 
 ```yaml
 - uses: wyrd-company/intentional@<release-tag>
@@ -161,15 +161,19 @@ Replace `<release-tag>` with the version tag of the Action you want to run.
 
 | `intentional-version` | Binary version |
 | --- | --- |
-| Omitted | The version in `Cargo.toml` at the Action's own commit. |
+| Omitted | The Intentional version of the Action ref you use. |
 | A pin such as `0.5.1` | The specified release. |
-| `latest` | The latest GitHub Release, downloaded on every run. |
+| `latest` | The latest GitHub Release. The Action always downloads it. |
 
-For a specific version, the Action uses an exact `intentional` match on `PATH`.
+For the default or a pin, the Action runs `intentional --version` from `PATH`.
+
+On an exact match, the Action reuses that binary without downloading.
 
 When it downloads a GitHub Release binary, the Action verifies its checksum.
 
 The Action runs one Intentional command on Linux x64 and arm64 runners.
+
+It does not publish packages or orchestrate the rest of your release.
 
 ## From source
 
