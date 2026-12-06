@@ -150,7 +150,7 @@
           "github-action-major-tag"
         ]
       },
-      "commit": "29ae2427eb0e53a59f797d6c917c8d657c2e1cb8",
+      "commit": "a1c3466dd71b13b5b1009db06f58a5b5c0a9ff52",
       "context": {},
       "generated": "2026-12-06T10:57:04.734766807-08:00[America/Los_Angeles]",
       "parts": [],
@@ -316,7 +316,7 @@
           "origin": "toha"
         },
         ".github/workflows/smoke.yml": {
-          "blob": "7221d7099d39fc03af93a7302551b45280a16a87",
+          "blob": "3fe8b5b3fd2d763969c0a62922eb3b89ee3e4d4d",
           "mode": "100644",
           "origin": "toha"
         },
