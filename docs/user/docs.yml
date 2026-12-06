@@ -58,15 +58,15 @@ products:
       - kind: cli
         install:
           - method: homebrew
-            os: [ macos, linux ]
+            os: [macos, linux]
             default: true
             command: brew install wyrd-company/tools/intentional
           - method: cargo
-            os: [ macos, linux, windows ]
+            os: [macos, linux, windows]
             command: cargo install intentional-cli --locked
           - method: npm
-            os: [ macos, linux, windows ]
+            os: [macos, linux, windows]
             command: npm install --global @wyrd-company/intentional
           - method: npx
-            os: [ macos, linux, windows ]
+            os: [macos, linux, windows]
             command: npx --yes @wyrd-company/intentional --version

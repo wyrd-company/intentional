@@ -48,7 +48,7 @@ release-units:
         require-phase: before-publication
   sample-application:
     path: packages/application
-    depends-on: [ sample-library ]
+    depends-on: [sample-library]
     projections:
       - adapter: npm
         file: package.json
@@ -362,9 +362,9 @@ verifies exactly.
 
 ```yaml
 fixed:
-  - [ library, application ]
+  - [library, application]
 linked:
-  - [ service, utility ]
+  - [service, utility]
 ```
 
 When any fixed member receives a direct or dependency-propagated bump, every

@@ -38,8 +38,8 @@ tasks:
 
   ci:
     desc: Run all continuous-integration checks locally (the handoff gate)
-    aliases: [ check ]
-    deps: [ docs:check, fmt-check, lint, npm:test, release:check, self-check, test ]
+    aliases: [check]
+    deps: [docs:check, fmt-check, lint, npm:test, release:check, self-check, test]
 
   npm:test:
     desc: Test the public npm launcher and its exact package contents
@@ -73,7 +73,7 @@ tasks:
     cmds:
       - scripts/release/verify-self-hosted-tag.sh {{ .SEALED_PLAN }}
     requires:
-      vars: [ SEALED_PLAN ]
+      vars: [SEALED_PLAN]
 
   self-release:tag:
     desc: Create annotated release tags with the materialized workspace binary (explicit operator action)
@@ -82,14 +82,14 @@ tasks:
         INTENTIONAL_SELF_RELEASE_CREATE={{ .CREATE_ACK }}
         scripts/release/create-self-hosted-tag.sh {{ .SEALED_PLAN }}
     requires:
-      vars: [ SEALED_PLAN, CREATE_ACK ]
+      vars: [SEALED_PLAN, CREATE_ACK]
     preconditions:
       - sh: '[ "{{.CREATE_ACK}}" = "create-annotated-tag" ]'
         msg: CREATE_ACK must be exactly create-annotated-tag
 
   docs:demo:
     desc: Regenerate and optimize the public documentation demo
-    deps: [ build ]
+    deps: [build]
     cmds:
       - vhs docs/demo.tape
       - gifsicle --batch --optimize=3 --colors 256 docs/user/assets/demo.gif
