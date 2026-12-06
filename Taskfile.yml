@@ -61,7 +61,7 @@ tasks:
         .intentional/config.yml >/dev/null
       - scripts/release/test-release-packaging.sh
       - scripts/release/test-homebrew-publication.sh
-      - scripts/release/assert-release-workflow-baseline.sh
+      - scripts/release/test-release-workflow-baseline.sh
       - scripts/release/assert-linux-gnu-baseline-provenance.sh
       - scripts/release/assert-consumer-contract.sh
       - scripts/release/assert-action-inputs.sh

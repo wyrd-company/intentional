@@ -24,9 +24,11 @@ done
 # shellcheck disable=SC1090
 source "$baseline_env"
 
-build_recipe="$(yq -r '.jobs.build.steps[] | select(.name == "Build") | .uses' "$workflow")"
-if [[ "$build_recipe" != './.github/actions/build-release' ]]; then
-  echo "Release workflow must call the pinned GNU build recipe." >&2
+build_step='.jobs.build.steps[] | select(.name == "Build")'
+build_recipe="$(yq -er "$build_step | .uses" "$workflow")"
+build_target="$(yq -er "$build_step | .with.target" "$workflow")"
+if [[ "$build_recipe" != './.github/actions/build-release' || "$build_target" != '${{ matrix.name }}' ]]; then
+  echo "Release workflow must pass its matrix target to the pinned GNU build recipe." >&2
   exit 1
 fi
 
@@ -37,14 +39,39 @@ if [[ ! "$build_rust" =~ ^dtolnay/rust-toolchain@[a-f0-9]{40}$ || "$rust_pin" !=
   exit 1
 fi
 
-if ! grep -Fq 'cross build --workspace --release --locked --target' "$build_action"; then
-  echo "Release build must build Linux GNU targets through cross." >&2
+archive_step='.runs.steps[] | select(.id == "archive")'
+compile_step='.runs.steps[] | select(.name == "Build release binary")'
+choose_archive="$(yq -er "$archive_step | .run" "$build_action")"
+compile="$(yq -er "$compile_step | .run" "$build_action")"
+if [[ "$(yq -er "$archive_step | .env.TARGET" "$build_action")" != '${{ inputs.target }}' ||
+      "$(yq -er "$compile_step | .env.TARGET" "$build_action")" != '${{ inputs.target }}' ||
+      "$(yq -er "$compile_step | .env.CROSS" "$build_action")" != '${{ steps.archive.outputs.cross }}' ]]; then
+  echo "Release build must use the requested target and the archive step's cross output." >&2
   exit 1
 fi
 
+# Exercise the compile step with stubs that record the commands it selects.
+build_stubs='
+  cross() { printf "cross %s\n" "$*"; }
+  cargo() { printf "cargo %s\n" "$*"; }
+'
+
 for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
-  if ! grep -Fq "$target" "$workflow" || ! grep -Fq "$target" "$build_action"; then
-    echo "Release workflow and build recipe must include $target." >&2
+  if ! RELEASE_TARGET="$target" yq -e \
+    '.jobs.build.strategy.matrix.include[].name | select(. == strenv(RELEASE_TARGET))' "$workflow" >/dev/null; then
+    echo "Release workflow must include $target in its build matrix." >&2
+    exit 1
+  fi
+
+  archive="$(TARGET="$target" GITHUB_OUTPUT=/dev/stdout bash -euo pipefail -c "$choose_archive")"
+  if ! grep -Fxq 'cross=true' <<<"$archive"; then
+    echo "Release build must select cross=true for $target." >&2
+    exit 1
+  fi
+
+  commands="$(TARGET="$target" CROSS=true bash -euo pipefail -c "$build_stubs$compile")"
+  if [[ "$commands" != "cross build --workspace --release --locked --target $target" ]]; then
+    echo "Release build must invoke only cross build for $target." >&2
     exit 1
   fi
 done
