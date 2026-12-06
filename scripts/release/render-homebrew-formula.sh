@@ -7,8 +7,9 @@
 set -euo pipefail
 
 version="${1:?version is required}"
-artifact_directory="${2:?artifact directory is required}"
-output="${3:?output path is required}"
+release="${2:?release tag is required}"
+artifact_directory="${3:?artifact directory is required}"
+output="${4:?output path is required}"
 repository="wyrd-company/intentional"
 
 linux_x86_64_archive="$artifact_directory/intentional-linux-x86_64.tar.gz"
@@ -30,7 +31,8 @@ cat > "$output" <<FORMULA
 class Intentional < Formula
   desc "Intent-driven polyglot release and versioning tool"
   homepage "https://github.com/$repository"
-  url "https://github.com/$repository/releases/download/$version/intentional-macos-arm64.tar.gz"
+  url "https://github.com/$repository/releases/download/$release/intentional-macos-arm64.tar.gz"
+  version "$version"
   sha256 "$macos_arm64_sha256"
   license "Apache-2.0"
 
@@ -40,12 +42,12 @@ class Intentional < Formula
 
   on_linux do
     on_arm do
-      url "https://github.com/$repository/releases/download/$version/intentional-linux-arm64.tar.gz"
+      url "https://github.com/$repository/releases/download/$release/intentional-linux-arm64.tar.gz"
       sha256 "$linux_arm64_sha256"
     end
 
     on_intel do
-      url "https://github.com/$repository/releases/download/$version/intentional-linux-x86_64.tar.gz"
+      url "https://github.com/$repository/releases/download/$release/intentional-linux-x86_64.tar.gz"
       sha256 "$linux_x86_64_sha256"
     end
   end

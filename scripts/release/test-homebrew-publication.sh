@@ -29,7 +29,26 @@ version=1.2.10
 for target in linux-x86_64 linux-arm64 macos-arm64; do
   printf '%s' "$target" > "$temporary/archives/intentional-$target.tar.gz"
 done
-"$root/scripts/release/render-homebrew-formula.sh" "$version" "$temporary/archives" "$staged"
+render="$(yq -er '.runs.steps[0].run' "$root/.github/actions/homebrew-formula/action.yml")"
+render_formula() {
+  (
+    cd "$root"
+    VERSION="$version" RELEASE="$1" FILES="$temporary/archives" OUTPUT="$2" \
+      bash -euo pipefail -c "$render"
+  )
+}
+
+for release in "$version" "intentional@$version"; do
+  render_formula "$release" "$staged"
+  grep -Fxq "  version \"$version\"" "$staged"
+  for target in linux-x86_64 linux-arm64 macos-arm64; do
+    grep -Fq "https://github.com/wyrd-company/intentional/releases/download/$release/intentional-$target.tar.gz" "$staged"
+  done
+done
+render_formula "$version" "$staged"
+render_formula "$version" "$temporary/repeated.rb"
+cmp "$staged" "$temporary/repeated.rb"
+echo 'PASS formula uses the release tag in all archive URLs and preserves the version'
 
 run_publish() {
   (

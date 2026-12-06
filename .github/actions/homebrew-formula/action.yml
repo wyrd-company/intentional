@@ -18,9 +18,10 @@ runs:
   steps:
     - shell: bash
       env:
+        RELEASE: ${{ inputs.release }}
         VERSION: ${{ inputs.version }}
         FILES: ${{ inputs.files-directory }}
         OUTPUT: ${{ inputs.output }}
       run: |
         mkdir -p "$(dirname "$OUTPUT")"
-        scripts/release/render-homebrew-formula.sh "$VERSION" "$FILES" "$OUTPUT"
+        scripts/release/render-homebrew-formula.sh "$VERSION" "$RELEASE" "$FILES" "$OUTPUT"

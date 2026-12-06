@@ -153,8 +153,8 @@ printf windows-x64 > "$artifacts/intentional-windows-x86_64.zip"
 )
 formula_one="$temporary/intentional-one.rb"
 formula_two="$temporary/intentional-two.rb"
-"$root/scripts/release/render-homebrew-formula.sh" "$version" "$artifacts" "$formula_one"
-"$root/scripts/release/render-homebrew-formula.sh" "$version" "$artifacts" "$formula_two"
+"$root/scripts/release/render-homebrew-formula.sh" "$version" "$version" "$artifacts" "$formula_one"
+"$root/scripts/release/render-homebrew-formula.sh" "$version" "$version" "$artifacts" "$formula_two"
 cmp "$formula_one" "$formula_two"
 [[ "$("$root/scripts/release/read-homebrew-version.sh" "$formula_one")" == "$version" ]]
 
