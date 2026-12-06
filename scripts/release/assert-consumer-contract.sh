@@ -8,21 +8,6 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-expected_assets=(
-  intentional-linux-x86_64.tar.gz
-  intentional-linux-arm64.tar.gz
-  intentional-macos-arm64.tar.gz
-  intentional-windows-x86_64.zip
-  SHA256SUMS
-)
-
-for asset in "${expected_assets[@]}"; do
-  if ! grep -Fq "$asset" "$root/scripts/release/ensure-github-release.sh"; then
-    echo "ensure-github-release.sh is missing asset $asset" >&2
-    exit 1
-  fi
-done
-
 for asset in intentional-linux-x86_64.tar.gz intentional-linux-arm64.tar.gz; do
   if ! grep -Fq "$asset" "$root/npm/install.js"; then
     echo "npm/install.js is missing asset $asset" >&2

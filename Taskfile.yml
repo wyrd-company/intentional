@@ -59,7 +59,7 @@ tasks:
         select(.adapter == "npm" and .file == "npm/package.json" and .mode == "committed")] |
         length == 1'
         .intentional/config.yml >/dev/null
-      - scripts/release/test-retry.sh
+      - scripts/release/test-release-packaging.sh
       - scripts/release/test-homebrew-publication.sh
       - scripts/release/assert-release-workflow-baseline.sh
       - scripts/release/assert-linux-gnu-baseline-provenance.sh
