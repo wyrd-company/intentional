@@ -1,0 +1,40 @@
+name: Verify published release assets
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify the release and each asset's attestation
+        shell: bash
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          gh release verify --repo "$GITHUB_REPOSITORY" -- "$GITHUB_REF_NAME"
+
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+          assets=(
+            intentional-linux-arm64.tar.gz
+            intentional-linux-x86_64.tar.gz
+            intentional-macos-arm64.tar.gz
+            intentional-windows-x86_64.zip
+            SHA256SUMS
+          )
+          patterns=()
+          for asset in "${assets[@]}"; do
+            patterns+=(--pattern "$asset")
+          done
+          gh release download --repo "$GITHUB_REPOSITORY" "${patterns[@]}" -- "$GITHUB_REF_NAME"
+          for asset in "${assets[@]}"; do
+            gh release verify-asset --repo "$GITHUB_REPOSITORY" -- "$GITHUB_REF_NAME" "$asset"
+          done
+          sha256sum --check --strict SHA256SUMS

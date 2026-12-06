@@ -1,0 +1,26 @@
+name: Write Intentional's Homebrew formula
+description: Writes the formula that installs Intentional's release archives.
+inputs:
+  release:
+    description: The release's version tag.
+    required: true
+  version:
+    description: The version the formula installs.
+    required: true
+  files-directory:
+    description: The folder that holds the GitHub Release's files.
+    required: true
+  output:
+    description: The file to write the formula to.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        FILES: ${{ inputs.files-directory }}
+        OUTPUT: ${{ inputs.output }}
+      run: |
+        mkdir -p "$(dirname "$OUTPUT")"
+        scripts/release/render-homebrew-formula.sh "$VERSION" "$FILES" "$OUTPUT"
