@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1
+
+### Fixes
+
+- Breaking, carried forward from 0.6.0, which was never published: The GitHub Action now defaults to the Intentional version recorded in its own commit. A matching `intentional` on `PATH` can satisfy the default or a version pin without a download. Set `intentional-version: latest` to keep downloading the latest GitHub Release.
+- Carried forward from 0.6.0, which was never published: The npm installer can read a release archive and SHA256SUMS from the directory set in `INTENTIONAL_RELEASE_FILES`. Relative paths are resolved from the directory where the installer was invoked. It verifies and extracts the staged archive through the same path as a GitHub Release download.
+- The release smoke test now fetches full Git history before running the tagged GitHub Action, so `intentional check` can read the release commit's first parent.
+
 ## 0.6.0
 
 ### Breaking
