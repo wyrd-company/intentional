@@ -262,26 +262,35 @@ test("install verifies and extracts both staged and downloaded release archives"
   const fixture = path.join(directory, target.directory);
   fs.mkdirSync(fixture);
   fs.writeFileSync(path.join(fixture, target.executable), "native executable");
-  const archive = path.join(directory, target.asset);
+  const archives = path.join(directory, "archives");
+  fs.mkdirSync(archives);
+  const archive = path.join(archives, target.asset);
   const packed = spawnSync(
     "tar",
     ["-czf", archive, "-C", directory, target.directory],
     { encoding: "utf8" },
   );
   assert.equal(packed.status, 0, packed.stderr);
-  const checksumFile = path.join(directory, "SHA256SUMS");
+  const checksumFile = path.join(archives, "SHA256SUMS");
   const digest = crypto.createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
   fs.writeFileSync(checksumFile, `${digest}  ${target.asset}\n`);
 
   const options = { packageMetadata: { version: "1.2.3" }, target };
   const staged = {
     ...options,
-    environment: { INTENTIONAL_RELEASE_FILES: directory },
+    environment: { INTENTIONAL_RELEASE_FILES: archives },
     packageRoot: path.join(directory, "staged"),
     download: () => assert.fail("staged install requested a download"),
   };
   const installed = await installer.install(staged);
   assert.equal(fs.readFileSync(installed, "utf8"), "native executable");
+
+  const relative = await installer.install({
+    ...staged,
+    environment: { INTENTIONAL_RELEASE_FILES: "archives", INIT_CWD: directory },
+    packageRoot: path.join(directory, "relative"),
+  });
+  assert.equal(fs.readFileSync(relative, "utf8"), "native executable");
 
   const downloads = [];
   const downloaded = await installer.install({
@@ -290,7 +299,7 @@ test("install verifies and extracts both staged and downloaded release archives"
     packageRoot: path.join(directory, "downloaded"),
     download: (url, destination) => {
       downloads.push(url);
-      fs.copyFileSync(path.join(directory, path.basename(new URL(url).pathname)), destination);
+      fs.copyFileSync(path.join(archives, path.basename(new URL(url).pathname)), destination);
     },
   });
   const expectedUrls = installer.releaseUrls(options.packageMetadata.version, target);

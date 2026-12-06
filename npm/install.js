@@ -242,10 +242,16 @@ async function install(options = {}) {
   const packageMetadata = options.packageMetadata || require("./package.json");
   const target = options.target || selectTarget();
   const urls = releaseUrls(packageMetadata.version, target);
-  const releaseFiles = (options.environment || process.env).INTENTIONAL_RELEASE_FILES;
+  const environment = options.environment || process.env;
+  const releaseFiles = environment.INTENTIONAL_RELEASE_FILES;
   if (releaseFiles === "") {
     throw new Error("INTENTIONAL_RELEASE_FILES must name a directory");
   }
+  // npm runs postinstall in the package directory and records the caller's directory in INIT_CWD.
+  const stagedDirectory =
+    releaseFiles && !path.isAbsolute(releaseFiles)
+      ? path.resolve(environment.INIT_CWD || process.cwd(), releaseFiles)
+      : releaseFiles;
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "intentional-install-"));
   const checksumFile = path.join(temporaryDirectory, "SHA256SUMS");
   const archive = path.join(temporaryDirectory, target.asset);
@@ -253,15 +259,15 @@ async function install(options = {}) {
   const destination = path.join(packageRoot, "bin", nativeName);
 
   try {
-    if (releaseFiles === undefined) {
+    if (stagedDirectory === undefined) {
       console.log(`intentional: downloading ${target.asset}`);
       const fetch = options.download || download;
       await fetch(urls.checksums, checksumFile);
       await fetch(urls.archive, archive);
     } else {
       console.log(`intentional: reading staged ${target.asset}`);
-      await fs.promises.copyFile(path.join(releaseFiles, "SHA256SUMS"), checksumFile);
-      await fs.promises.copyFile(path.join(releaseFiles, target.asset), archive);
+      await fs.promises.copyFile(path.join(stagedDirectory, "SHA256SUMS"), checksumFile);
+      await fs.promises.copyFile(path.join(stagedDirectory, target.asset), archive);
     }
     const expected = parseChecksum(fs.readFileSync(checksumFile, "utf8"), target.asset);
     verifyChecksum(archive, expected);
