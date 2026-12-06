@@ -150,7 +150,7 @@
           "github-action-major-tag"
         ]
       },
-      "commit": "2898b57bacfcb82ce8a78da6c396c77628ab4f49",
+      "commit": "29ae2427eb0e53a59f797d6c917c8d657c2e1cb8",
       "context": {},
       "generated": "2026-12-06T10:57:04.734766807-08:00[America/Los_Angeles]",
       "parts": [],
@@ -328,7 +328,7 @@
       },
       "source": "gh:wyrd-company/intentional-release#templates/release-chain",
       "target": ".",
-      "template": "gh:wyrd-company/intentional-release@epic/tracked-intentional#templates/release-chain"
+      "template": "gh:wyrd-company/intentional-release@main#templates/release-chain"
     }
   ]
 }
