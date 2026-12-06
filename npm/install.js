@@ -242,6 +242,10 @@ async function install(options = {}) {
   const packageMetadata = options.packageMetadata || require("./package.json");
   const target = options.target || selectTarget();
   const urls = releaseUrls(packageMetadata.version, target);
+  const releaseFiles = (options.environment || process.env).INTENTIONAL_RELEASE_FILES;
+  if (releaseFiles === "") {
+    throw new Error("INTENTIONAL_RELEASE_FILES must name a directory");
+  }
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "intentional-install-"));
   const checksumFile = path.join(temporaryDirectory, "SHA256SUMS");
   const archive = path.join(temporaryDirectory, target.asset);
@@ -249,9 +253,16 @@ async function install(options = {}) {
   const destination = path.join(packageRoot, "bin", nativeName);
 
   try {
-    console.log(`intentional: downloading ${target.asset}`);
-    await (options.download || download)(urls.checksums, checksumFile);
-    await (options.download || download)(urls.archive, archive);
+    if (releaseFiles === undefined) {
+      console.log(`intentional: downloading ${target.asset}`);
+      const fetch = options.download || download;
+      await fetch(urls.checksums, checksumFile);
+      await fetch(urls.archive, archive);
+    } else {
+      console.log(`intentional: reading staged ${target.asset}`);
+      await fs.promises.copyFile(path.join(releaseFiles, "SHA256SUMS"), checksumFile);
+      await fs.promises.copyFile(path.join(releaseFiles, target.asset), archive);
+    }
     const expected = parseChecksum(fs.readFileSync(checksumFile, "utf8"), target.asset);
     verifyChecksum(archive, expected);
     (options.extractExecutable || extractExecutable)(archive, target, destination);

@@ -254,3 +254,52 @@ test("extractExecutable places only the expected executable with executable perm
   assert.deepEqual(fs.readdirSync(path.dirname(destination)), ["intentional-native"]);
   fs.rmSync(directory, { recursive: true, force: true });
 });
+
+test("install verifies and extracts both staged and downloaded release archives", async (t) => {
+  const directory = temporaryDirectory();
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const target = installer.selectTarget("linux", "x64");
+  const fixture = path.join(directory, target.directory);
+  fs.mkdirSync(fixture);
+  fs.writeFileSync(path.join(fixture, target.executable), "native executable");
+  const archive = path.join(directory, target.asset);
+  const packed = spawnSync(
+    "tar",
+    ["-czf", archive, "-C", directory, target.directory],
+    { encoding: "utf8" },
+  );
+  assert.equal(packed.status, 0, packed.stderr);
+  const checksumFile = path.join(directory, "SHA256SUMS");
+  const digest = crypto.createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
+  fs.writeFileSync(checksumFile, `${digest}  ${target.asset}\n`);
+
+  const options = { packageMetadata: { version: "1.2.3" }, target };
+  const staged = {
+    ...options,
+    environment: { INTENTIONAL_RELEASE_FILES: directory },
+    packageRoot: path.join(directory, "staged"),
+    download: () => assert.fail("staged install requested a download"),
+  };
+  const installed = await installer.install(staged);
+  assert.equal(fs.readFileSync(installed, "utf8"), "native executable");
+
+  const downloads = [];
+  const downloaded = await installer.install({
+    ...options,
+    environment: {},
+    packageRoot: path.join(directory, "downloaded"),
+    download: (url, destination) => {
+      downloads.push(url);
+      fs.copyFileSync(path.join(directory, path.basename(new URL(url).pathname)), destination);
+    },
+  });
+  const expectedUrls = installer.releaseUrls(options.packageMetadata.version, target);
+  assert.deepEqual(downloads, [expectedUrls.checksums, expectedUrls.archive]);
+  assert.equal(fs.readFileSync(downloaded, "utf8"), "native executable");
+
+  fs.appendFileSync(archive, "tampered");
+  await assert.rejects(installer.install(staged), /checksum mismatch/);
+  assert.equal(fs.readFileSync(installed, "utf8"), "native executable");
+  fs.rmSync(checksumFile);
+  await assert.rejects(installer.install(staged), /ENOENT.*SHA256SUMS/);
+});
