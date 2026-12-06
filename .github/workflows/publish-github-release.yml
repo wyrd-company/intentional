@@ -1,0 +1,86 @@
+# Rendered by Intentional Release's release-chain template. Apply the template again to change it.
+name: Publish GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The release's version tag. Run the workflow at that tag.
+        required: true
+        type: string
+      step:
+        description: The step to run, published:github-release.
+        required: true
+        type: string
+        default: 'published:github-release'
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    name: Publish GitHub Release
+    if: inputs.step == 'published:github-release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    outputs:
+      stopped: ${{ steps.verify.outputs.answer == 'stop' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: verify
+        uses: ./.github/actions/intentional-release/verify
+        with:
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+      - id: describe
+        if: steps.verify.outputs.answer == 'run'
+        uses: ./.github/actions/intentional-release/describe
+        with:
+          release: ${{ inputs.release }}
+      - name: Publish the staged draft
+        if: steps.verify.outputs.answer == 'run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.describe.outputs.staging-tag }}
+          VERSIONS: ${{ steps.describe.outputs.versions }}
+        run: |
+          unit="$(jq -er '.targets["github-release"].release_unit' .github/intentional/plan.json)"
+          version="$(jq -er --arg unit "$unit" '.[$unit]' <<<"$VERSIONS")"
+          draft="$(gh release view --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft -- "$TAG")"
+          if [[ "$draft" == false ]]; then
+            echo "GitHub Release $TAG is already public."
+            exit 0
+          fi
+          prerelease=false
+          if [[ "${version%%+*}" == *-* ]]; then prerelease=true; fi
+          gh release edit --repo "$GITHUB_REPOSITORY" --verify-tag --draft=false --prerelease="$prerelease" -- "$TAG"
+
+  report:
+    name: Report
+    needs: publish
+    if: always() && inputs.step == 'published:github-release' && needs.publish.outputs.stopped != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/intentional-release
+      - uses: ./.github/actions/intentional-release/report
+        with:
+          type: ${{ needs.publish.result == 'success' && 'StepSucceeded' || 'StepFailed' }}
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+          body: >-
+            ${{ needs.publish.result == 'success' && '{"result":{}}' ||
+              format('{{"result":{{"job_result":"{0}"}}}}', needs.publish.result) }}

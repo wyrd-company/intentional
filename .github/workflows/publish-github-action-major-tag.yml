@@ -1,0 +1,146 @@
+# Rendered by Intentional Release's release-chain template. Apply the template again to change it.
+name: Publish GitHub Action major tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The release's version tag. Run the workflow at that tag.
+        required: true
+        type: string
+      step:
+        description: The step to run, published:github-action-major-tag.
+        required: true
+        type: string
+        default: 'published:github-action-major-tag'
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    name: Publish GitHub Action major tag
+    if: inputs.step == 'published:github-action-major-tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    outputs:
+      stopped: ${{ steps.verify.outputs.answer == 'stop' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: verify
+        uses: ./.github/actions/intentional-release/verify
+        with:
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+      - id: describe
+        if: steps.verify.outputs.answer == 'run'
+        uses: ./.github/actions/intentional-release/describe
+        with:
+          release: ${{ inputs.release }}
+      - name: Point the major tag at the release commit
+        if: steps.verify.outputs.answer == 'run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+          COMMIT: ${{ steps.describe.outputs.commit }}
+          UNITS: ${{ steps.describe.outputs.units }}
+        run: |
+          # shellcheck source=/dev/null
+          source .github/actions/intentional-release/branch-refs.sh
+          plan=.github/intentional/plan.json
+          refs="$(jq -L .github/actions/intentional-release -er --argjson units "$UNITS" '
+            include "release-targets";
+            release_targets($units)["github-action-major-tag"] as $target
+            | if $target == null then error("this release has no Action major tag")
+              else ($units[] | select(.id == $target.release_unit)) as $unit
+                | [$target.consumer_path.tag, $unit.tag, $unit.id, $unit.version] | @tsv
+              end
+          ' "$plan")"
+          IFS=$'\t' read -r major_tag unit_tag action_unit version <<<"$refs"
+          if [[ "$(git rev-parse --verify "refs/tags/$unit_tag^{commit}")" != "$COMMIT" ]]; then
+            echo "::error::Action unit tag $unit_tag does not point to the release commit $COMMIT."
+            exit 1
+          fi
+
+          # Send the token to the repository server only on the remote Git calls.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git_remote() {
+            GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+              git "$@"
+          }
+
+          ref="refs/tags/$major_tag"
+          anchor_prefix="$(anchor_branch_prefix)"
+          own_anchor="$anchor_prefix$RELEASE"
+          existing="$(git_remote ls-remote origin "$ref" "$ref^{}")"
+          current="$(awk -v ref="$ref" '$2 == ref { print $1 }' <<<"$existing")"
+          peeled="$(awk -v ref="$ref^{}" '$2 == ref { print $1 }' <<<"$existing")"
+          if [[ "${peeled:-$current}" == "$COMMIT" ]]; then
+            echo "The Action major tag $major_tag already points to $COMMIT."
+          else
+            options=()
+            if [[ -n "$current" ]]; then
+              options+=(--force-with-lease="$ref:$current")
+            fi
+            if output="$(git_remote push "${options[@]}" origin "$COMMIT:$ref" 2>&1)"; then
+              printf '%s\n' "$output" >&2
+            else
+              printf '%s\n' "$output" >&2
+              if workflow_permission_refused "$output"; then
+                anchor_at="$(remote_oid git_remote "$own_anchor")" || anchor_at=unknown
+                release_notice error "GitHub refused to push $major_tag to release commit $COMMIT because its workflow files differ from every branch tip and GITHUB_TOKEN cannot carry the workflows permission. ${own_anchor#refs/heads/} is ${anchor_at:-missing}. Point that branch at the release's version tag $RELEASE, or move $major_tag to $COMMIT by hand, then press Retry."
+              else
+                release_notice error "Could not push the Action major tag $major_tag. See the Git error above."
+              fi
+              exit 1
+            fi
+          fi
+          if uses_workflow_token "$plan"; then
+            if anchors="$(git_remote ls-remote origin "$anchor_prefix*")"; then
+              own_sha="$(awk -v ref="$own_anchor" '$2 == ref { print $1 }' <<<"$anchors")"
+              delete_release_branch git_remote "$own_anchor" "$own_sha" "The next successful major-tag publish can retry the deletion."
+              if ! obsolete="$(node .github/actions/intentional-release/publish/older-anchors.mjs "$action_unit" "$version" "$anchor_prefix" "$own_anchor" <<<"$anchors")"; then
+                release_notice warning "Could not evaluate older release anchors. The next successful major-tag publish can retry the cleanup."
+              fi
+              while IFS=$'\t' read -r sha branch; do
+                if [[ -n "$branch" ]]; then
+                  delete_release_branch git_remote "$branch" "$sha" "The next successful major-tag publish can retry the deletion."
+                fi
+              done <<<"$obsolete"
+            else
+              release_notice warning "Could not read the anchor branches. The next successful major-tag publish can retry the cleanup."
+            fi
+          fi
+
+  report:
+    name: Report
+    needs: publish
+    if: always() && inputs.step == 'published:github-action-major-tag' && needs.publish.outputs.stopped != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/intentional-release
+      - uses: ./.github/actions/intentional-release/report
+        with:
+          type: ${{ needs.publish.result == 'success' && 'StepSucceeded' || 'StepFailed' }}
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+          body: >-
+            ${{ needs.publish.result == 'success' && '{"result":{}}' ||
+              format('{{"result":{{"job_result":"{0}"}}}}', needs.publish.result) }}

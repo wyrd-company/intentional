@@ -1,0 +1,73 @@
+# Rendered by Intentional Release's release-chain template. Apply the template again to change it.
+#
+# Cuts a release after CI passes on the default branch: lands the version
+# commit for the pending intents on the default branch, tags the landed
+# commit with `intentional tag --plan`, and reports ReleaseStarted with the
+# release plan, which opens the release in Intentional Release.
+name: Version
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+# One cut runs at a time. A run that waits while another cuts is replaced by
+# a newer one, whose cut takes in its changes.
+concurrency:
+  group: intentional-release-version
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cut:
+    name: Cut
+    # Only after a successful CI run for a push to this repository's default
+    # branch.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release: ${{ steps.cut.outputs.release }}
+      event-body: ${{ steps.cut.outputs.event-body }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Commit as GitHub Actions
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - id: cut
+        uses: ./.github/actions/intentional-release/cut
+        with:
+          route: direct
+          default-branch: ${{ github.event.repository.default_branch }}
+          after-apply: "cargo update --workspace"
+
+  report:
+    name: Report
+    needs: cut
+    # Once the release's tags are pushed, whether or not the cut then failed.
+    if: always() && needs.cut.outputs.release != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/intentional-release
+      - uses: ./.github/actions/intentional-release/report
+        with:
+          type: ReleaseStarted
+          release: ${{ needs.cut.outputs.release }}
+          body: ${{ needs.cut.outputs.event-body }}

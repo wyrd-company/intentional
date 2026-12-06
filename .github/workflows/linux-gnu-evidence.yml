@@ -9,7 +9,8 @@ on:
   pull_request:
     paths:
       - ".github/workflows/linux-gnu-evidence.yml"
-      - ".github/workflows/cd.yml"
+      - ".github/workflows/release.yml"
+      - ".github/actions/build-release/**"
       - "Cross.toml"
       - "scripts/release/**"
       - "Cargo.toml"

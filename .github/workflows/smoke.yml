@@ -1,0 +1,365 @@
+# Rendered by Intentional Release's release-chain template. Apply the template again to change it.
+# One dispatch tests one target. Only the download job can read drafts with
+# a write token. Test jobs receive the files as a run artifact.
+
+name: Release smoke tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The release's version tag. Run the workflow at that tag.
+        required: true
+        type: string
+      step:
+        description: The smoke step to run, such as smoked:github-release.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  download:
+    name: Download the staged files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # GitHub lists draft releases only to callers with push access.
+      id-token: write
+    outputs:
+      answer: ${{ steps.verify.outputs.answer }}
+      target: ${{ steps.select.outputs.target }}
+      version: ${{ steps.select.outputs.version }}
+      staging-tag: ${{ steps.describe.outputs.staging-tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: verify
+        uses: ./.github/actions/intentional-release/verify
+        with:
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+      - id: describe
+        if: steps.verify.outputs.answer == 'run'
+        uses: ./.github/actions/intentional-release/describe
+        with:
+          release: ${{ inputs.release }}
+      - id: select
+        name: Select the files for this smoke step
+        if: steps.verify.outputs.answer == 'run'
+        env:
+          STEP: ${{ inputs.step }}
+          TARGETS: ${{ steps.describe.outputs.targets }}
+          VERSIONS: ${{ steps.describe.outputs.versions }}
+        run: |
+          target="${STEP#smoked:}"
+          if [[ "$STEP" != smoked:* ]] || ! jq -e --arg target "$target" 'index($target) != null' <<<"$TARGETS" >/dev/null; then
+            echo "::error::No smoke test for $STEP in this release."
+            exit 1
+          fi
+          settings="$(jq -ec --arg target "$target" '.targets[$target]' .github/intentional/plan.json)"
+          unit="$(jq -er '.release_unit' <<<"$settings")"
+          version="$(jq -er --arg unit "$unit" '.[$unit]' <<<"$VERSIONS")"
+          archives=false
+          files='[]'
+          case "$target" in
+            github-release) archives=true ;;
+            crates-io)
+              files="$(jq -c --arg version "$version" '.consumer_path.packages | map(. + "-" + $version + ".crate")' <<<"$settings")"
+              ;;
+            npm)
+              files="$(jq -c --arg version "$version" '.consumer_path.packages | map(ltrimstr("@") | sub("/"; "-") | . + "-" + $version + ".tgz")' <<<"$settings")"
+              archives=true
+              ;;
+            homebrew)
+              files="$(jq -c '[.consumer_path.path | split("/") | last]' <<<"$settings")"
+              archives=true
+              ;;
+            github-action-major-tag) archives=true ;;
+            *) echo "::error::Unsupported smoke target $target."; exit 1 ;;
+          esac
+          {
+            echo "target=$target"
+            echo "version=$version"
+            echo "files=$files"
+            echo "archives=$archives"
+          } >>"$GITHUB_OUTPUT"
+      - name: Download files from the draft
+        if: steps.verify.outputs.answer == 'run' && (steps.select.outputs.archives == 'true' || steps.select.outputs.files != '[]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.describe.outputs.staging-tag }}
+          FILES: ${{ steps.select.outputs.files }}
+          ARCHIVES: ${{ steps.select.outputs.archives }}
+        run: |
+          options=(--draft)
+          if [[ "$ARCHIVES" == true ]]; then
+            options+=(--archives)
+          fi
+          mapfile -t files < <(jq -r '.[]' <<<"$FILES")
+          bash .github/actions/intentional-release/publish/download.sh "${options[@]}" "$TAG" "$RUNNER_TEMP/staged" "${files[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.verify.outputs.answer == 'run' && (steps.select.outputs.archives == 'true' || steps.select.outputs.files != '[]')
+        with:
+          name: staged-smoke-files
+          path: ${{ runner.temp }}/staged/
+          if-no-files-found: error
+          compression-level: 0
+
+  binaries:
+    name: Test the staged archives (${{ matrix.target }})
+    needs: download
+    if: needs.download.outputs.target == 'github-release'
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: "x86_64-unknown-linux-gnu"
+            runner: "ubuntu-latest"
+          - target: "aarch64-unknown-linux-gnu"
+            runner: "ubuntu-24.04-arm"
+          - target: "aarch64-apple-darwin"
+            runner: "macos-15"
+          - target: "x86_64-pc-windows-msvc"
+            runner: "windows-latest"
+    runs-on: ${{ matrix.runner }}
+    steps:
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: verify
+        uses: ./.github/actions/intentional-release/verify
+        with:
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+      - name: Require a claim before counting this job
+        if: steps.verify.outputs.answer != 'run'
+        run: exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.verify.outputs.answer == 'run'
+        with:
+          name: staged-smoke-files
+          path: ${{ runner.temp }}/staged
+      - name: Install and test the staged build
+        if: steps.verify.outputs.answer == 'run'
+        uses: "./.github/actions/smoke-release"
+        with:
+          target: ${{ matrix.target }}
+          version: ${{ needs.download.outputs.version }}
+          files-directory: ${{ runner.temp }}/staged/github-release
+
+  crates:
+    name: Test the staged crates
+    needs: download
+    if: needs.download.outputs.target == 'crates-io'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: verify
+        uses: ./.github/actions/intentional-release/verify
+        with:
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+      - name: Require a claim before counting this job
+        if: steps.verify.outputs.answer != 'run'
+        run: exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.verify.outputs.answer == 'run'
+        with:
+          name: staged-smoke-files
+          path: ${{ runner.temp }}/staged
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master on 2026-11-15
+        if: steps.verify.outputs.answer == 'run'
+        with:
+          toolchain: "1.90.0"
+      - name: Build and test the packages from their extracted crates
+        if: steps.verify.outputs.answer == 'run'
+        env:
+          CARGO_VERSION: "1.90.0"
+          VERSION: ${{ needs.download.outputs.version }}
+        run: bash .github/actions/intentional-release/download/smoke-crates.sh
+
+  npm:
+    name: Test the staged npm packages (${{ matrix.runner }})
+    needs: download
+    if: needs.download.outputs.target == 'npm'
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - "ubuntu-latest"
+          - "ubuntu-24.04-arm"
+          - "macos-15"
+          - "windows-latest"
+    runs-on: ${{ matrix.runner }}
+    steps:
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: verify
+        uses: ./.github/actions/intentional-release/verify
+        with:
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+      - name: Require a claim before counting this job
+        if: steps.verify.outputs.answer != 'run'
+        run: exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.verify.outputs.answer == 'run'
+        with:
+          name: staged-smoke-files
+          path: ${{ runner.temp }}/staged
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.verify.outputs.answer == 'run'
+        with:
+          node-version: "24"
+      - name: Install and test the staged npm tarballs
+        if: steps.verify.outputs.answer == 'run'
+        shell: bash
+        env:
+          VERSION: ${{ needs.download.outputs.version }}
+          INTENTIONAL_RELEASE_FILES: ${{ runner.temp }}/staged/github-release
+        run: bash .github/actions/intentional-release/download/smoke-npm.sh
+
+  homebrew:
+    name: Test the staged Homebrew formula (${{ matrix.runner }})
+    needs: download
+    if: needs.download.outputs.target == 'homebrew'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-latest
+          - "macos-15"
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: verify
+        uses: ./.github/actions/intentional-release/verify
+        with:
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+      - name: Require a claim before counting this job
+        if: steps.verify.outputs.answer != 'run'
+        run: exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.verify.outputs.answer == 'run'
+        with:
+          name: staged-smoke-files
+          path: ${{ runner.temp }}/staged
+      - name: Install and test the formula from a local tap
+        if: steps.verify.outputs.answer == 'run'
+        env:
+          STAGING_TAG: ${{ needs.download.outputs.staging-tag }}
+          INTENTIONAL_RELEASE_FILES: ${{ runner.temp }}/staged/github-release
+        run: bash .github/actions/intentional-release/download/smoke-homebrew.sh
+
+  action:
+    name: Test the tagged GitHub Action
+    needs: download
+    if: needs.download.outputs.target == 'github-action-major-tag'
+    runs-on: "ubuntu-latest"
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: verify
+        uses: ./.github/actions/intentional-release/verify
+        with:
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+      - name: Require a claim before counting this job
+        if: steps.verify.outputs.answer != 'run'
+        run: exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.verify.outputs.answer == 'run'
+        with:
+          name: staged-smoke-files
+          path: ${{ runner.temp }}/staged
+      - name: Install the staged build on PATH
+        if: steps.verify.outputs.answer == 'run'
+        uses: "./.github/actions/smoke-release"
+        with:
+          target: "x86_64-unknown-linux-gnu"
+          version: ${{ needs.download.outputs.version }}
+          files-directory: ${{ runner.temp }}/staged/github-release
+      - name: Run the Action from the tagged commit
+        if: steps.verify.outputs.answer == 'run'
+        uses: ./
+        with:
+          "command": "check"
+
+  report:
+    name: Report
+    needs:
+      - download
+      - binaries
+      - crates
+      - npm
+      - homebrew
+      - action
+    if: always() && needs.download.outputs.answer == 'run'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/intentional-release
+      - id: verify
+        uses: ./.github/actions/intentional-release/verify
+        with:
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+      - id: event
+        name: Choose the event
+        if: steps.verify.outputs.answer == 'run'
+        env:
+          DOWNLOAD: ${{ needs.download.result }}
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          if [[ "$DOWNLOAD" == success ]] &&
+             jq -e '[.[] | select(. == "success")] | length == 2' <<<"$RESULTS" >/dev/null &&
+             jq -e 'all(.[]; . == "success" or . == "skipped")' <<<"$RESULTS" >/dev/null; then
+            echo "type=StepSucceeded" >>"$GITHUB_OUTPUT"
+            echo 'body={"result":{}}' >>"$GITHUB_OUTPUT"
+          else
+            result="$(jq -r '[.[] | select(. == "failure")] + [.[] | select(. == "cancelled")] + ["skipped"] | first' <<<"$RESULTS")"
+            echo "type=StepFailed" >>"$GITHUB_OUTPUT"
+            echo "body={\"result\":{\"job_result\":\"$result\"}}" >>"$GITHUB_OUTPUT"
+          fi
+      - uses: ./.github/actions/intentional-release/report
+        if: steps.verify.outputs.answer == 'run'
+        with:
+          type: ${{ steps.event.outputs.type }}
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+          body: ${{ steps.event.outputs.body }}

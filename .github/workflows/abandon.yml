@@ -1,0 +1,55 @@
+# Rendered by Intentional Release's release-chain template. Apply the template again to change it.
+#
+# Abandons a release: reports ReleaseAbandoned for the release whose version
+# tag you give, and Intentional Release records you as who abandoned it. Run
+# it by hand. A release can also be abandoned with Abandon on its release
+# check.
+name: Abandon a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The version tag of the release to abandon.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  abandon:
+    name: Check the release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that the release's tag exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          if ! git check-ref-format "refs/tags/$RELEASE"; then
+            echo "::error::$RELEASE is not a tag name."
+            exit 1
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE" --silent; then
+            echo "::error::$GITHUB_REPOSITORY has no tag $RELEASE."
+            exit 1
+          fi
+          echo "Abandoning the release $RELEASE."
+
+  report:
+    name: Report
+    needs: abandon
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/intentional-release
+      - uses: ./.github/actions/intentional-release/report
+        with:
+          type: ReleaseAbandoned
+          release: ${{ inputs.release }}

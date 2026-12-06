@@ -1,0 +1,106 @@
+# Rendered by Intentional Release's release-chain template. Apply the template again to change it.
+#
+# The step ran:docs, a release hook. It runs this repository's own
+# workflow publish-docs.yml in each release that carries the release unit intentional-docs.
+# Intentional Release dispatches it at that unit's version tag, with the
+# inputs release, the release's version tag, and step. publish-docs.yml runs
+# from the tagged commit as a reusable workflow, with this repository's
+# secrets and the permissions the hook job grants. To retry it in GitHub,
+# re-run all of a run's jobs: a re-run of its failed jobs, or of one of the
+# hook's jobs, does no work of the hook's, because the hook job runs only in
+# the attempt whose own verify job asked Intentional Release.
+name: Release hook docs
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The release's version tag. Run the workflow at the version tag of intentional-docs.
+        required: true
+        type: string
+      step:
+        description: The step to run, ran:docs.
+        required: true
+        type: string
+        default: ran:docs
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Verify the dispatch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      decision: ${{ steps.verify.outputs.answer }}
+      attempt: ${{ steps.attempt.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/intentional-release
+      - name: Check the step
+        env:
+          STEP: ${{ inputs.step }}
+          EXPECTED: "ran:docs"
+        run: |
+          if [[ "$STEP" != "$EXPECTED" ]]; then
+            echo "::error::This workflow runs the step $EXPECTED, not $STEP."
+            exit 1
+          fi
+      - id: verify
+        uses: ./.github/actions/intentional-release/verify
+        with:
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+      # A re-run that carries this job over keeps the attempt it asked in, so
+      # the hook job runs only in an attempt whose own verification asked.
+      - id: attempt
+        name: Record the attempt that asked
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
+
+  # GitHub lists the hook's own jobs as "hook / <job>". The job keeps the id
+  # hook and no name, because Intentional Release reads it by that name.
+  hook:
+    needs: verify
+    if: needs.verify.outputs.decision == 'run' && needs.verify.outputs.attempt == github.run_attempt
+    permissions:
+      contents: read
+    uses: ./.github/workflows/publish-docs.yml
+    secrets: inherit
+
+  report:
+    name: Report
+    needs: [verify, hook]
+    # Whatever the hook's result, unless dispatch verification failed or
+    # stopped the run.
+    if: always() && needs.verify.result == 'success' && needs.verify.outputs.decision == 'run'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/intentional-release
+      - id: event
+        name: Choose the event
+        env:
+          HOOK: ${{ needs.hook.result }}
+        run: |
+          if [[ "$HOOK" == success ]]; then
+            echo "type=StepSucceeded" >>"$GITHUB_OUTPUT"
+            echo 'body={"result":{}}' >>"$GITHUB_OUTPUT"
+          else
+            echo "type=StepFailed" >>"$GITHUB_OUTPUT"
+            echo "body={\"result\":{\"job_result\":\"$HOOK\"}}" >>"$GITHUB_OUTPUT"
+          fi
+      - uses: ./.github/actions/intentional-release/report
+        with:
+          type: ${{ steps.event.outputs.type }}
+          release: ${{ inputs.release }}
+          step: ${{ inputs.step }}
+          body: ${{ steps.event.outputs.body }}

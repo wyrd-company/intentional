@@ -8,52 +8,51 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 temporary="$(mktemp -d)"
 trap 'rm -rf "$temporary"' EXIT
-mkdir -p "$temporary/dist" "$temporary/homebrew-tools/Formula" "$temporary/generated"
-ln -s "$root/scripts" "$temporary/scripts"
-for target in linux-x86_64 linux-arm64 macos-arm64; do
-  printf '%s' "$target" > "$temporary/dist/intentional-$target.tar.gz"
-done
+tap="$temporary/tap"
+remote="$temporary/remote.git"
+mkdir -p "$temporary/homebrew-formula" "$temporary/archives"
 
-# Execute the real workflow through its publication guard, stopping before any tap write.
-script="$(yq -r '.jobs.publish-homebrew-tap.steps[] |
-  select(.name == "Generate, compare, and publish formula") | .run' "$root/.github/workflows/cd.yml")"
-guard="${script%%install -m 0644*}"
+git init -q --bare -b main "$remote"
+git init -q -b main "$tap"
+git -C "$tap" -c user.name=Fixture -c user.email=fixture@example.invalid \
+  commit -q --allow-empty -m 'Initialize test tap'
+git -C "$tap" remote add origin "$remote"
+git -C "$tap" push -q origin main
+
+# Run the publisher's shell against the local tap and staged file. No GitHub
+# credential or remote repository is used.
+publish="$(yq -er '.jobs.publish.steps[] |
+  select(.name == "Commit and push the staged formula") | .run' "$root/.github/workflows/publish-homebrew.yml")"
+expected_path=Formula/intentional.rb
+staged="$temporary/homebrew-formula/intentional.rb"
 version=1.2.10
-formula="$temporary/homebrew-tools/Formula/intentional.rb"
-"$root/scripts/release/render-homebrew-formula.sh" \
-  "$version" "$temporary/dist" "$temporary/reference.rb"
+for target in linux-x86_64 linux-arm64 macos-arm64; do
+  printf '%s' "$target" > "$temporary/archives/intentional-$target.tar.gz"
+done
+"$root/scripts/release/render-homebrew-formula.sh" "$version" "$temporary/archives" "$staged"
 
-expect_guard() {
-  local label="$1" expected="$2" actual=0
+run_publish() {
   (
-    cd "$temporary"
-    GITHUB_REF="refs/tags/$version" RUNNER_TEMP="$temporary/generated" \
-      bash -euo pipefail -c "$guard"
-  ) > "$temporary/result" 2>&1 || actual=$?
-  if [[ "$actual" != "$expected" ]]; then
-    echo "FAIL $label: expected $expected, got $actual" >&2
-    cat "$temporary/result" >&2
-    exit 1
-  fi
-  echo "PASS $label"
+    cd "$tap"
+    GITHUB_REPOSITORY=wyrd-company/intentional RELEASE="$version" RUNNER_TEMP="$temporary" \
+      FORMULA="$1" bash -euo pipefail -c "$publish"
+  )
 }
 
-expect_guard 'no existing formula publishes' 0
-for layout in inferred explicit; do
-  for existing in 1.2.9 1.2.10 1.2.11; do
-    sed "s|/download/$version/|/download/$existing/|g" "$temporary/reference.rb" > "$formula"
-    if [[ "$layout" == explicit ]]; then
-      sed -i "2i\\  version \"$existing\"" "$formula"
-    fi
-    actual="$("$root/scripts/release/read-homebrew-version.sh" "$formula")"
-    [[ "$actual" == "$existing" ]] || { echo "FAIL $layout version identity" >&2; exit 1; }
-    expected=0
-    if [[ "$existing" == 1.2.11 || ( "$existing" == "$version" && "$layout" == explicit ) ]]; then
-      expected=1
-    fi
-    expect_guard "$layout formula at $existing" "$expected"
-  done
-done
-cp "$temporary/reference.rb" "$formula"
-printf '\n# Different formula bytes\n' >> "$formula"
-expect_guard 'same version with different bytes refuses' 1
+run_publish "$expected_path"
+cmp "$staged" <(git --git-dir="$remote" show "main:$expected_path")
+published="$(git --git-dir="$remote" rev-parse main)"
+echo 'PASS staged bytes reach the tap'
+
+run_publish "$expected_path"
+test "$(git --git-dir="$remote" rev-parse main)" = "$published"
+echo 'PASS identical formula leaves the tap unchanged'
+
+ln -s "$expected_path" "$tap/intentional.rb"
+if run_publish intentional.rb >"$temporary/unsafe-output" 2>&1; then
+  echo 'The publisher accepted a symlink destination.' >&2
+  exit 1
+fi
+grep -F 'must be relative and contain no symbolic links' "$temporary/unsafe-output"
+test "$(git --git-dir="$remote" rev-parse main)" = "$published"
+echo 'PASS symlink destination is refused without writing the tap'

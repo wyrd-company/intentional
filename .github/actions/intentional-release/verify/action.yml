@@ -1,0 +1,20 @@
+name: Verify the dispatch with Intentional Release
+description: >-
+  Asks Intentional Release whether this run may do the step it was started for. Make it the first step of each job that does a step's work, after the checkout, and do the work only when the output answer is run.
+inputs:
+  release:
+    description: The release's version tag, from the dispatch input release.
+    required: true
+  step:
+    description: The step this run was started for, from the dispatch input step.
+    required: true
+  service:
+    description: Intentional Release's URL, which is also the audience of the run's OIDC token.
+    required: false
+    default: "https://release.intentional.foo"
+outputs:
+  answer:
+    description: run when this run holds the step's claim and does its work; stop when it must end without doing it.
+runs:
+  using: node24
+  main: index.mjs

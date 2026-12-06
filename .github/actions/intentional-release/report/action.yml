@@ -1,0 +1,25 @@
+name: Report to Intentional Release
+description: >-
+  Sends the workflow's event to Intentional Release, and sends it again until the service accepts it. A refusal, or no answer within 20 minutes, fails the job.
+inputs:
+  type:
+    description: The event type, such as StepSucceeded.
+    required: true
+  release:
+    description: The release's version tag.
+    required: true
+  step:
+    description: The step the event is about, for an event that names one.
+    required: false
+    default: ""
+  body:
+    description: The event's body, as JSON.
+    required: false
+    default: "{}"
+  service:
+    description: Intentional Release's URL, which is also the audience of the run's OIDC token.
+    required: false
+    default: "https://release.intentional.foo"
+runs:
+  using: node24
+  main: index.mjs

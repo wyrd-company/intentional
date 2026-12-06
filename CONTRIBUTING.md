@@ -33,6 +33,18 @@ Backward compatibility is a separate acceptance gate. Review against
 `docs/standards/backward-compatibility.yml`. A SemVer major identifies impact;
 it does not permit breaking Intentional's permanent compatibility promises.
 
+## Releasing Intentional
+
+Intentional uses the [Tracked release chain][release-chain]. A successful CI run on the default branch lets [the version workflow](.github/workflows/version.yml) apply pending Change Intents, update the workspace lockfile, and push the version commit and its annotated tags. Follow the Intentional Release check on the tagged commit to see which steps are running or waiting.
+
+The chain builds the native archives once and stages them with the crates, npm tarball, and Homebrew formula. It smoke tests the staged files before publishing. The npm smoke tests set `INTENTIONAL_RELEASE_FILES` so the packed launcher installs from the staged archives. An ordinary npm install downloads the matching version from GitHub Releases. The Action smoke test uses the staged binary on `PATH`, and the chain updates the floating Action tag for stable CLI releases.
+
+The CLI release and docs-only release can each call [the docs publisher](.github/workflows/publish-docs.yml) at their own unit tag. The CLI release also [verifies the published GitHub Release attestations](.github/workflows/verify-release-assets.yml). If a step fails, use **Retry** on the release check. Use **Abandon** if the release should stop. You can still dispatch the docs workflow by hand for an existing tag or commit.
+
+The [release chain plan](.github/intentional/plan.json) and the generated workflows come from the answers in `.toha.json`. To change them, update or re-answer the [Toha template][release-chain] and commit the rendered files.
+
+[release-chain]: https://github.com/wyrd-company/intentional-release#adopting-the-release-chain-template
+
 ## Public types in `intentional-core`
 
 Close each new public struct or enum with `#[non_exhaustive]`, so that an added

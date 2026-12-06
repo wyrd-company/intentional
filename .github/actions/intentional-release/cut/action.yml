@@ -1,0 +1,53 @@
+name: Cut a release
+description: >-
+  Applies the pending intents and lands the version commit by the repository's route, and tags a landed release once no intent is pending, with intentional tag --plan. Runs in a checkout of the default branch with its full history and tags, and Git signed in to push.
+inputs:
+  route:
+    description: direct to commit the version to the default branch, or pull-request to land it through the release pull request from intentional-release/next.
+    required: true
+  default-branch:
+    description: The repository's default branch.
+    required: true
+  after-apply:
+    description: A command to run after intentional apply, such as one that updates a lockfile. What it changes is committed with the version commit.
+    required: false
+    default: ""
+outputs:
+  release:
+    description: The release's version tag, once its tags are pushed.
+    value: ${{ steps.cut.outputs.release }}
+  units:
+    description: The release units the release carries, as JSON.
+    value: ${{ steps.cut.outputs.units }}
+  event-body:
+    description: The body of ReleaseStarted, with the release plan, as JSON.
+    value: ${{ steps.cut.outputs.event-body }}
+  pull-request:
+    description: true when intentional-release/next holds a release to merge.
+    value: ${{ steps.cut.outputs.pull-request }}
+  title:
+    description: The release pull request's title.
+    value: ${{ steps.cut.outputs.title }}
+  pull-request-body:
+    description: A file holding the release pull request's description.
+    value: ${{ steps.cut.outputs.pull-request-body }}
+  base:
+    description: The default branch commit intentional-release/next is built on.
+    value: ${{ steps.cut.outputs.base }}
+  hooks-refused:
+    description: true when a release hook of intentional-release/next's version commit is refused, which fails version.yml's run once the release pull request is updated.
+    value: ${{ steps.cut.outputs.hooks-refused }}
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/intentional-release/install
+      with:
+        yq: "true"
+    - name: Cut
+      id: cut
+      shell: bash
+      env:
+        ROUTE: ${{ inputs.route }}
+        DEFAULT_BRANCH: ${{ inputs.default-branch }}
+        AFTER_APPLY: ${{ inputs.after-apply }}
+      run: bash "$GITHUB_ACTION_PATH/cut.sh" "$ROUTE" "$DEFAULT_BRANCH" "$RUNNER_TEMP/intentional-release-cut"
