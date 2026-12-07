@@ -4,7 +4,8 @@
 # ---
 [workspace]
 members = ["crates/core", "crates/cli"]
-resolver = "2"
+# Prefer dependencies compatible with the workspace's minimum supported Rust.
+resolver = "3"
 
 [workspace.package]
 version = "0.6.1"
