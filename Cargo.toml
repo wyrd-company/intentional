@@ -33,7 +33,7 @@ syn = { version = "3.0", default-features = false }
 thiserror = "2.0"
 tagver = "0.1.7"
 toml_edit = "0.25"
-walkdir = "2.5"
+walkdir = "3.0"
 
 [profile.release]
 lto = true
