@@ -15,7 +15,10 @@ set -euo pipefail
 if [ "$#" -gt 0 ]; then
   groups=("$@")
 else
-  groups=(projection_file:: config::tests:: ownership:: workspace_files::)
+  groups=(
+    projection_file:: config::tests:: ownership:: workspace_files::
+    init::tests::bounded_walk_preserves_discovery_and_changeset_fingerprint
+  )
 fi
 
 for group in "${groups[@]}"; do

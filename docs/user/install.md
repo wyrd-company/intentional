@@ -37,6 +37,8 @@ cargo install intentional-cli --locked
 `--locked` builds against the crate's published lockfile. The minimum supported
 Rust version is 1.88.
 
+Cargo builds on DragonFly BSD also require a C compiler for `walkdir`.
+
 ## npm and npx
 
 Install the public scoped launcher globally:

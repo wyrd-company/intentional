@@ -2830,8 +2830,13 @@ fn add_manifests_in_directory(directory: &Path, paths: &mut BTreeSet<PathBuf>) -
     Ok(())
 }
 
+fn walk_init_tree(path: impl AsRef<Path>) -> WalkDir {
+    // Retain walkdir 2's directory handle limit for deep project trees.
+    WalkDir::new(path).max_open(10)
+}
+
 fn all_manifest_paths(root: &Path) -> Result<BTreeSet<PathBuf>> {
-    let mut paths = WalkDir::new(root)
+    let mut paths = walk_init_tree(root)
         .into_iter()
         .filter_entry(|entry| !hard_excluded(root, entry.path()))
         .filter_map(std::result::Result::ok)
@@ -3410,7 +3415,7 @@ fn remap_converted_intents(
 
 fn scan_changesets_integrations(root: &Path) -> Result<Vec<SourceEvidence>> {
     let mut findings = Vec::new();
-    for entry in WalkDir::new(root)
+    for entry in walk_init_tree(root)
         .into_iter()
         .filter_entry(|entry| !hard_excluded(root, entry.path()))
         .filter_map(std::result::Result::ok)
@@ -3450,7 +3455,7 @@ fn scan_changesets_integrations(root: &Path) -> Result<Vec<SourceEvidence>> {
 
 fn scan_external_release_evidence(root: &Path) -> Result<Vec<SourceEvidence>> {
     let mut findings = Vec::new();
-    for entry in WalkDir::new(root)
+    for entry in walk_init_tree(root)
         .into_iter()
         .filter_entry(|entry| !hard_excluded(root, entry.path()))
         .filter_map(std::result::Result::ok)
@@ -3654,7 +3659,7 @@ fn changesets_identity_evidence(root: &Path, identity: &str) -> Result<Vec<Sourc
     if json_contains_exact_string(&config, identity) {
         findings.push(evidence(root, &config_path, Vec::new())?);
     }
-    for entry in WalkDir::new(root.join(".changeset"))
+    for entry in walk_init_tree(root.join(".changeset"))
         .min_depth(1)
         .max_depth(1)
         .into_iter()
@@ -3716,7 +3721,7 @@ fn non_displaced_manifest_references(
 ) -> Result<Vec<SourceEvidence>> {
     let path_text = candidate_path.to_string_lossy().replace('\\', "/");
     let mut findings = Vec::new();
-    let mut paths = WalkDir::new(root)
+    let mut paths = walk_init_tree(root)
         .into_iter()
         .filter_entry(|entry| !hard_excluded(root, entry.path()))
         .filter_map(std::result::Result::ok)
@@ -4593,7 +4598,7 @@ fn fingerprint(root: &Path, paths: &BTreeSet<PathBuf>) -> Result<String> {
             );
         }
     }
-    for entry in WalkDir::new(root.join(".changeset"))
+    for entry in walk_init_tree(root.join(".changeset"))
         .into_iter()
         .filter_map(std::result::Result::ok)
         .filter(|entry| entry.file_type().is_file())
@@ -4666,7 +4671,7 @@ fn takeover_operations(
 }
 
 fn takeover_deletes(root: &Path, proxy_removals: &[ProxyRemoval]) -> Vec<PathBuf> {
-    let mut paths = WalkDir::new(root.join(".changeset"))
+    let mut paths = walk_init_tree(root.join(".changeset"))
         .into_iter()
         .filter_map(std::result::Result::ok)
         .filter(|entry| entry.file_type().is_file())
@@ -4903,6 +4908,57 @@ mod tests {
     use super::*;
 
     const DIGEST: &str = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
+
+    #[test]
+    fn bounded_walk_preserves_discovery_and_changeset_fingerprint() {
+        let fixture = tempfile::tempdir().expect("test directory");
+        let root = fixture.path().join("project");
+        std::fs::create_dir(&root).expect("project directory");
+        assert!(Command::new("git")
+            .args(["init", "--quiet"])
+            .current_dir(&root)
+            .status()
+            .expect("run git init")
+            .success());
+
+        let deep_directory = std::iter::repeat_n("d", 12).collect::<PathBuf>();
+        let manifest = deep_directory.join("package.json");
+        let excluded = deep_directory.join("node_modules/package.json");
+        let changeset = Path::new(".changeset")
+            .join(&deep_directory)
+            .join("note.md");
+        for path in [&manifest, &excluded, &changeset] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("fixture parent"))
+                .expect("create fixture directory");
+            std::fs::write(path, "original").expect("write fixture");
+        }
+        #[cfg(unix)]
+        {
+            let linked = fixture.path().join("linked");
+            std::fs::create_dir(&linked).expect("linked directory");
+            std::fs::write(linked.join("Cargo.toml"), "").expect("linked manifest");
+            std::os::unix::fs::symlink(linked, root.join("linked")).expect("link directory");
+        }
+
+        assert_eq!(
+            all_manifest_paths(&root).expect("project manifest paths"),
+            BTreeSet::from([root.join(&manifest)])
+        );
+        let paths = BTreeSet::from([manifest]);
+        let original = fingerprint(&root, &paths).expect("original fingerprint");
+        std::fs::write(root.join(excluded), "edited excluded manifest")
+            .expect("edit excluded file");
+        assert_eq!(
+            fingerprint(&root, &paths).expect("same fingerprint"),
+            original
+        );
+        std::fs::write(root.join(changeset), "edited intent").expect("edit Changeset");
+        assert_ne!(
+            fingerprint(&root, &paths).expect("updated fingerprint"),
+            original
+        );
+    }
 
     fn candidate(path: &str, resolution: Option<CandidateResolution>) -> DiscoveryCandidate {
         let path = PathBuf::from(path);
