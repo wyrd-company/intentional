@@ -21,6 +21,18 @@
         ".github/workflows/smoke.yml"
       ],
       "enabled": false
+    },
+    {
+      "description": "The release-chain template pins the same Rust toolchain for staging, testing, and publishing crates.",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["uses-with"],
+      "matchPackageNames": ["rust"],
+      "matchFileNames": [
+        ".github/workflows/publish-crates-io.yml",
+        ".github/workflows/release.yml",
+        ".github/workflows/smoke.yml"
+      ],
+      "enabled": false
     }
   ]
 }
