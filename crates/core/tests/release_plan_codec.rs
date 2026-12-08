@@ -131,6 +131,31 @@ fn invalid_release_plans_fail_at_the_codec_for_their_stated_reason() {
 }
 
 #[test]
+fn missing_generator_member_is_reported_before_an_unknown_member() {
+    let mut plan: serde_json::Value =
+        serde_json::from_str(&fixture(CANONICAL_PLAN)).expect("canonical plan JSON");
+    let generator = plan["generator"].as_object_mut().expect("generator object");
+    assert!(generator.remove("tool").is_some());
+    generator.insert("unexpected".to_owned(), true.into());
+
+    let error = ReleasePlan::decode(&plan.to_string()).expect_err("invalid generator");
+    let Error::Schema {
+        record,
+        location,
+        keyword,
+        detail,
+        ..
+    } = error
+    else {
+        panic!("expected a schema failure, got {error:?}");
+    };
+    assert_eq!(record, SchemaRecord::ReleasePlan);
+    assert_eq!(location, "/generator");
+    assert_eq!(keyword, "required");
+    assert!(detail.contains("\"tool\""), "{detail}");
+}
+
+#[test]
 fn encoding_refuses_a_plan_its_schema_rejects() {
     let mut plan = ReleasePlan::decode(&fixture(CANONICAL_PLAN)).expect("canonical plan");
     let workspace = plan
