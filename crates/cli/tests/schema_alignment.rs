@@ -236,6 +236,33 @@ fn repository_configuration_validates_against_release_workspace_schema() {
 }
 
 #[test]
+fn discovery_receipt_path_rules_apply_across_line_terminators() {
+    let mut config = yaml_to_json(&read_repository_file(".intentional/config.yml"));
+    config["discovery"] = json!({
+        "excluded-paths": [{
+            "detector": "npm-package",
+            "path": "",
+            "evidence-digest": format!("sha256:{}", "0".repeat(64))
+        }]
+    });
+    let validator = validator(CONFIG_ID);
+    for terminator in ['\n', '\r', '\u{2028}', '\u{2029}'] {
+        for (suffix, expected) in [
+            ("/package.json", true),
+            ("/./package.json", false),
+            ("/../package.json", false),
+            ("/*.json", false),
+        ] {
+            let path = format!("examples{terminator}nested{suffix}");
+            config["discovery"]["excluded-paths"][0]["path"] = json!(path);
+            let text = serde_yaml::to_string(&config).expect("configuration serializes");
+            assert_eq!(Config::from_yaml(&text).is_ok(), expected, "{path:?}");
+            assert_eq!(validator.is_valid(&config), expected, "{path:?}");
+        }
+    }
+}
+
+#[test]
 fn configuration_written_by_released_versions_upgrades_and_validates() {
     for fixture in [
         "released-0.1.2/config.yml",
