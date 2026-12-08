@@ -14,7 +14,7 @@ assets:
 products:
   intentional:
     name: intentional
-    version: 0.6.1
+    version: 0.6.2
     docs-version: 0.1.8
     tagline: Intent-driven polyglot releases.
     blurb: >-
