@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8
+
+### Fixes
+
+- Document the C compiler requirement for Cargo builds on DragonFly BSD.
+
 ## 0.1.7
 
 ### Fixes

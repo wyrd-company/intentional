@@ -15,7 +15,7 @@ products:
   intentional:
     name: intentional
     version: 0.6.1
-    docs-version: 0.1.7
+    docs-version: 0.1.8
     tagline: Intent-driven polyglot releases.
     blurb: >-
       Declare release intent once, project versions across package ecosystems,
