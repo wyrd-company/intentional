@@ -183,7 +183,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master on 2026-11-15
         if: steps.verify.outputs.answer == 'run'
         with:
-          toolchain: "1.90.0"
+          toolchain: "1.100.1"
       - name: Build and test the packages from their extracted crates
         if: steps.verify.outputs.answer == 'run'
         env:
