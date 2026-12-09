@@ -2,37 +2,5 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>wyrd-company/.github:renovate-config"
-  ],
-  "packageRules": [
-    {
-      "description": "Preserve release verification with Git replacement refs. gix 0.90 enables them by default. gix 0.91 also requires Rust 1.95.",
-      "matchManagers": ["cargo"],
-      "matchPackageNames": ["gix"],
-      "allowedVersions": "<0.90.0"
-    },
-    {
-      "description": "The release-chain template owns the Node.js version in these generated workflows.",
-      "matchManagers": ["github-actions"],
-      "matchDepTypes": ["uses-with"],
-      "matchPackageNames": ["actions/node-versions"],
-      "matchFileNames": [
-        ".github/workflows/publish-npm.yml",
-        ".github/workflows/release.yml",
-        ".github/workflows/smoke.yml"
-      ],
-      "enabled": false
-    },
-    {
-      "description": "The release-chain template pins the same Rust toolchain for staging, testing, and publishing crates.",
-      "matchManagers": ["github-actions"],
-      "matchDepTypes": ["uses-with"],
-      "matchPackageNames": ["rust"],
-      "matchFileNames": [
-        ".github/workflows/publish-crates-io.yml",
-        ".github/workflows/release.yml",
-        ".github/workflows/smoke.yml"
-      ],
-      "enabled": false
-    }
   ]
 }
