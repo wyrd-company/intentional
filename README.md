@@ -5,12 +5,91 @@
   </picture>
 </p>
 
-# Intentional
+# intentional
 
-This repository holds the documents about Intentional as a product: its concept, the job it does, and who it is for.
+This repository is the product documents repo for Intentional, providing context for the product as a whole. Each component of intentional has its own repo:
 
-The `intentional` CLI and its GitHub Action moved to [wyrd-company/intentional-cli](https://github.com/wyrd-company/intentional-cli). File CLI issues and pull requests there, and build from a clone of that repository.
+- [intentional-cli](https://github.com/wyrd-company/intentional-cli): the `intentional` CLI and its GitHub Action.
+- [intentional-release](https://github.com/wyrd-company/intentional-release): the Intentional Release service, which runs releases, and the release-chain templates repositories use to publish.
+- [intentional.foo](https://github.com/wyrd-company/intentional.foo): the Intentional website.
 
-Releases up to 0.6.1 and their tags stay here, so existing downloads and the npm installer keep working. A workflow that uses the Action from this repository keeps working when it pins a release tag, such as `wyrd-company/intentional@0.6.1`, or the major tag `wyrd-company/intentional@0`, which stays on 0.6.1. A workflow that uses `wyrd-company/intentional@main` stops working, because `main` no longer has the Action. Move to `wyrd-company/intentional-cli` for later releases.
+`intentional` is an intent-driven polyglot release and versioning CLI. Pending
+intent files determine what changes, annotated Git tags record what was
+released, and manifests are format-preserving projections of that state.
 
-The user documentation is at [wyrd.foo/docs/intentional](https://wyrd.foo/docs/intentional). Its source in `docs/user/` is moving to its own site and will be removed from here when it does.
+The tool supports npm, Cargo, Pub, PEP 621 Python projects, MSBuild projects,
+Go modules, Dev Container Features and Templates, and arbitrary JSON, TOML,
+and YAML version fields. It writes release state in the working tree and
+creates annotated tags. The surrounding harness owns commits, pushes,
+publication, registry observation, and forge operations. Intentional generates
+no CI workflow and runs none; a release process template reads the committed
+Release Model and produces the workflow. Primary and workspace
+tag templates do not prefix versions with `v`; ecosystem projection tags can
+use a required platform prefix.
+
+## Install
+
+With Homebrew:
+
+```console
+brew tap wyrd-company/tools
+brew install intentional
+```
+
+With Cargo:
+
+```console
+cargo install intentional-cli --locked
+```
+
+With npm:
+
+```console
+npm install --global @wyrd-company/intentional
+```
+
+Or run the scoped package without a global installation:
+
+```console
+npx --yes @wyrd-company/intentional --version
+```
+
+The npm package downloads the matching binary from an immutable, attested
+GitHub Release and verifies its checksum before installation. It supports Linux
+x64 and arm64, macOS arm64, and Windows x64. GitHub Releases also publish those
+archives and `SHA256SUMS` for direct installation. Other platforms can build
+from source from [intentional-cli](https://github.com/wyrd-company/intentional-cli).
+
+The minimum supported Rust version is 1.88. The library crate is
+`intentional-core`; the binary package is `intentional-cli` and installs the
+`intentional` executable.
+
+## Get started
+
+Run `intentional init` in a Git repository. Resolve the generated candidates,
+rerun initialization, and verify current-version authority. Then declare
+changes with intents, apply a release plan, commit, and tag.
+
+- [Initialization](https://wyrd.foo/docs/intentional/initialization): candidate
+  resolution examples, already released repositories, Go baselines, and
+  Changesets adoption.
+- [Usage](https://wyrd.foo/docs/intentional/usage): intents, graduation to
+  1.0.0, release plans, tags, build versions, and prerelease channels.
+- [Configuration](https://wyrd.foo/docs/intentional/config): release units,
+  projections, tag templates, version interpretation, the `contract-1` upgrade,
+  dependency propagation, and release groups.
+- [Installation](https://wyrd.foo/docs/intentional/install): platforms, binary
+  verification, and GitHub Actions.
+- [Overview](https://wyrd.foo/docs/intentional/overview): the release model and
+  supported ecosystems.
+
+Print the complete agent workflow guide embedded in your installed version:
+
+```console
+intentional skill
+```
+
+The output is a valid `SKILL.md` that can be installed in an agent's skill
+directory.
+
+The user documentation is at [wyrd.foo/docs/intentional](https://wyrd.foo/docs/intentional).
