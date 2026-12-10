@@ -28,7 +28,7 @@ Each component's code and its own design documents are in its repository. Make c
 └── scripts/    # The relationship check that task test runs
 ```
 
-- A document's slug is its filename. Relationships use the kinds the [Refinery ontology](https://github.com/wyrd-company/refinery-ontology) declares where one fits: a job `articulates` its concept, and a concept `builds-on` another concept and `assumes` an assumption. Other links, including every link from a persona or a term, for which the ontology declares none, use `references`, as the component repositories do.
+- A document's slug is its filename. Relationships use the kinds the [Refinery ontology](https://github.com/wyrd-company/refinery-ontology) declares where one fits: a concept `builds-on` another concept and `assumes` an assumption. Other links use `references`, as the component repositories do: a job's link to its concept, because `articulates` takes an `idea-concept` rather than a `concept`, and every link from a persona or a term, for which the ontology declares none.
 - A relationship names a document here, or a component document by its slug with the document's URL as a line comment. `task test` is a local slug check: it reads only this repository, does not fetch the URLs and does not check relationship kinds against the ontology.
 - Checks: `task check`.
 

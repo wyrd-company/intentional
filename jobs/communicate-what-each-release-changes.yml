@@ -1,7 +1,7 @@
 $schema: https://refinery.systems/ontology/job-to-be-done
 relationships:
-  articulates: intentional-cli
   references:
+    - intentional-cli
     - maintainer
     - contributor
     - dependent
