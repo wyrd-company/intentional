@@ -11,7 +11,7 @@ relationships:
 description: "Intentional is a release and versioning command line tool, `intentional`, for repositories that release in one package ecosystem or many. You declare what each change means when you make it, and Intentional computes the next version of everything the repository releases, writes those versions into your manifests and changelogs, and records each release as annotated Git tags that anyone can verify from Git alone. It versions and tags, and leaves commits, builds and publication to the release process around it, whether that is your own or Intentional Release."
 properties:
   command-line-tool: "A single native executable, `intentional`, that needs only Git: no hosting platform, no service, and no credentials."
-  change-intents: "Small Markdown files, one for each change, that name the release units it affects, how significant it is (major, minor or patch), and the changelog text for it."
+  change-intents: "Small Markdown files that each name the release units a change affects, how significant the change is for each (major, minor or patch), and its changelog text."
   release-units: "The things that version and release together, each with one version, one changelog and one primary tag, which may project that version into one manifest, several, or none."
   ecosystem-support: "Version projection for every package ecosystem a repository releases to, such as npm, Cargo, Pub, Python, MSBuild, Go modules and Dev Containers, and for any JSON, TOML or YAML version field, without reformatting anything else in the file."
   tag-records: "Annotated Git tags that bind each release's version, commit, Intentional version and plan digest, and are the authority for what was released."
