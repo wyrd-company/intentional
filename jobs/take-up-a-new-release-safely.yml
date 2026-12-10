@@ -1,8 +1,8 @@
 $schema: https://refinery.systems/ontology/job-to-be-done
 relationships:
+  articulates: intentional-cli
   references:
     - dependent
-    - intentional-cli
 description: "Decide whether and how to take up a new release of software I depend on, without being surprised by what it changes."
 job-map:
   define: "Decide which releases of the software I depend on are worth taking up."

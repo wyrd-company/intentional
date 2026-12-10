@@ -1,7 +1,7 @@
 $schema: https://refinery.systems/ontology/job-to-be-done
 relationships:
+  articulates: intentional-release
   references:
-    - intentional-release
     - maintainer
 description: "Get my changes to the people who use my software, in a form they can trust."
 job-map:

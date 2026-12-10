@@ -1,10 +1,6 @@
 $schema: https://refinery.systems/ontology/concept
 relationships:
   references:
-    - intentional-release
-    - communicate-what-each-release-changes
-    - hand-over-a-change-whose-purpose-is-clear
-    - take-up-a-new-release-safely
     - maintainer
     - contributor
     - dependent

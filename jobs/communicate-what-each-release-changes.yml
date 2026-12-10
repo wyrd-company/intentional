@@ -1,10 +1,10 @@
 $schema: https://refinery.systems/ontology/job-to-be-done
 relationships:
+  articulates: intentional-cli
   references:
     - maintainer
     - contributor
     - dependent
-    - intentional-cli
 description: "Tell the people who depend on my software, accurately, what each new release changes for them."
 job-map:
   define: "Decide what the next release will include, and when it is ready to go."
