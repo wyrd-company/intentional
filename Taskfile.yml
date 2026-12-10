@@ -3,6 +3,11 @@ version: "3"
 # The same task name means the same thing in every repository. The table of
 # names is in the repository standard, under Automation.
 
+vars:
+  RUMDL: uvx --no-build --exclude-newer '3 days' --from rumdl==0.3.11 rumdl
+  RYL: uvx --no-build --exclude-newer '3 days' --from ryl==0.30.0 ryl
+  PYTHON: uv run --no-project --no-build --exclude-newer '3 days' --with pyyaml==6.0.4 python -I
+
 tasks:
   default:
     desc: List the tasks
@@ -11,25 +16,25 @@ tasks:
     silent: true
 
   test:
-    desc: Check that every document's relationships name a document in this repository
+    desc: Check that every document's relationships name a document here, or a component document by its URL
     cmds:
-      - python3 -I scripts/check_relationships.py
+      - "{{.PYTHON}} scripts/check_relationships.py"
 
   lint:
     desc: Check the Markdown and YAML and their formatting, changing nothing
     cmds:
-      - rumdl check .
-      - ryl check .
-      - ryl format --check .
+      - "{{.RUMDL}} check ."
+      - "{{.RYL}} check ."
+      - "{{.RYL}} format --check ."
 
   format:
     desc: Rewrite the Markdown and YAML to the repository's formatting
     cmds:
-      - rumdl fmt .
-      - ryl format .
+      - "{{.RUMDL}} fmt ."
+      - "{{.RYL}} format ."
 
   check:
-    desc: Run every check, before pushing
+    desc: Run everything CI runs, before pushing
     cmds:
       - task: lint
       - task: test
