@@ -1,0 +1,7 @@
+$schema: https://refinery.systems/ontology/term
+relationships:
+  references:
+    - intentional-cli
+    - release
+title: Release unit
+description: "One thing a repository versions and releases together, with one version, one changelog and one primary tag, which may project that version into one manifest, several, or none."

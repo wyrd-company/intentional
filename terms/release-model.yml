@@ -1,0 +1,8 @@
+$schema: https://refinery.systems/ontology/term
+relationships:
+  references:
+    - intentional-cli
+    - intentional-release
+    - release-unit
+title: Release model
+description: "The committed file `.intentional/release-model.json` that Intentional writes to describe a repository's release units, with their projections, tags, dependencies and release groups. Release processes, such as Intentional Release's workflows, read it instead of rediscovering the repository."
