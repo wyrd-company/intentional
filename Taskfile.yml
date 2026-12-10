@@ -1,0 +1,35 @@
+version: "3"
+
+# The same task name means the same thing in every repository. The table of
+# names is in the repository standard, under Automation.
+
+tasks:
+  default:
+    desc: List the tasks
+    cmds:
+      - task --list
+    silent: true
+
+  test:
+    desc: Check that every document's relationships name a document in this repository
+    cmds:
+      - python3 -I scripts/check_relationships.py
+
+  lint:
+    desc: Check the Markdown and YAML and their formatting, changing nothing
+    cmds:
+      - rumdl check .
+      - ryl check .
+      - ryl format --check .
+
+  format:
+    desc: Rewrite the Markdown and YAML to the repository's formatting
+    cmds:
+      - rumdl fmt .
+      - ryl format .
+
+  check:
+    desc: Run every check, before pushing
+    cmds:
+      - task: lint
+      - task: test
