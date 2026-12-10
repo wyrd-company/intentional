@@ -6,7 +6,7 @@ relationships:
     - contributor
     - dependent
     - approver
-description: "A developer who owns and releases software in more than one language or package ecosystem, across one repository or many, as a solo developer or in a small organization. They write the software and also run its releases. Each repository releases to several destinations: package registries such as npm and crates.io, package indexes such as a Homebrew tap or WinGet, container registries, and Cloudflare deployments with staging and production environments. They want one consistent way to release everything they own, with each release carrying accountability and provenance proportionate to what the software can reach, and they increasingly work alongside coding agents that make and describe changes for them."
+description: "A developer who owns one repository or many, as a solo developer or in a small organization, and both writes the software and runs its releases. Their software may be in one language or package ecosystem or several, and a repository may release to several destinations: package registries such as npm and crates.io, package indexes such as a Homebrew tap or WinGet, container registries, and Cloudflare deployments with staging and production environments. They may work alongside coding agents that make and describe changes for them. They want one consistent way to release everything they own, with each release carrying accountability and provenance proportionate to what the software can reach."
 goals:
   - "Release everything they own the same way, whatever its language or ecosystem, without designing each repository's release process from scratch."
   - "Have each release say accurately what it changes, so the people who depend on it can trust it."
