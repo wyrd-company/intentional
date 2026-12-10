@@ -1,7 +1,36 @@
 # Intentional
 
-This repository holds the documents about Intentional as a product: its concept, the job it does, and who it is for. It holds no code and runs no workflows.
+This is Intentional's product repository. It holds the design documents that span the product's components: the concept of each component, the jobs to be done, the personas and the terms the components share, with the logo and brand images. It holds no code and runs no workflows.
 
-The CLI, its GitHub Action and its release chain are in [wyrd-company/intentional-cli](https://github.com/wyrd-company/intentional-cli). Make CLI changes there.
+Each component's code and its own design documents are in its repository. Make component changes there:
 
-Releases up to 0.6.1 and their tags stay in this repository, so existing downloads and the npm installer keep working. Do not delete them.
+- [wyrd-company/intentional-cli](https://github.com/wyrd-company/intentional-cli): the `intentional` CLI and its GitHub Action, with its domain model, specifications, technical designs and decisions.
+- [wyrd-company/intentional-release](https://github.com/wyrd-company/intentional-release): the Intentional Release service and its release-chain templates, with its features, specifications, technical designs, assumptions, risks and the terms only it uses.
+- [wyrd-company/intentional.foo](https://github.com/wyrd-company/intentional.foo): the website, which owns the user documentation.
+
+## Glossary
+
+- [Release](terms/release.yml): one version of one or more release units, identified by the repository and its version tag.
+- [Release unit](terms/release-unit.yml): one thing a repository versions and releases together, with one version, changelog and primary tag.
+- [Change intent](terms/change-intent.yml): a file, one for each change, naming the release units it affects, its significance and its changelog text.
+- [Release model](terms/release-model.yml): the committed description of a repository's release units that release processes read.
+- [Tag record](terms/tag-record.yml): the message of an annotated tag Intentional creates, which makes a release verifiable from Git alone.
+
+## Orient
+
+```tree
+.
+├── concepts/   # One concept for each component: intentional-cli and intentional-release
+├── jobs/       # Jobs to be done; each names the concept that serves it
+├── personas/   # The people the product is for, shared by both components
+├── terms/      # Terms both components use; a term one component uses alone stays in its repository
+├── assets/     # The logo, favicons and social images
+└── scripts/    # The relationship check that task test runs
+```
+
+- A document's slug is its filename. Every relationship names a document in this repository; component documents link here, and documents here do not link to component documents. `task test` checks it.
+- Checks: `task check`.
+
+## Thar be Dragons
+
+- Releases up to 0.6.1 and their tags stay in this repository, so existing downloads and the npm installer keep working. Do not delete them.
