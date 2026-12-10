@@ -1,0 +1,7 @@
+$schema: https://refinery.systems/ontology/term
+relationships:
+  references:
+    - intentional-cli
+    - release
+title: Tag record
+description: "The message of an annotated Git tag that Intentional creates. It binds the tag's version to its commit, the Intentional version that produced it and the digest of the plan it came from, so the release can be verified from Git alone."

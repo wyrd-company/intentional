@@ -1,0 +1,9 @@
+$schema: https://refinery.systems/ontology/term
+relationships:
+  references:
+    - intentional-cli
+    - intentional-release
+    - release-unit
+    - tag-record
+title: Release
+description: "One version of one or more release units of a repository, identified by the repository and its version tag. A release exists once Intentional has created the annotated tags of its version commit."

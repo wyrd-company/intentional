@@ -1,0 +1,8 @@
+$schema: https://refinery.systems/ontology/term
+relationships:
+  references:
+    - intentional-cli
+    - release-unit
+    - release
+title: Change intent
+description: "A Markdown file, one for each change, that names the release units the change affects, how significant it is for each (major, minor or patch), and its changelog text. It stays pending until a release consumes it."
