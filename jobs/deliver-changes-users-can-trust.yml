@@ -1,0 +1,40 @@
+$schema: https://refinery.systems/ontology/job-to-be-done
+relationships:
+  references:
+    - intentional-release
+    - maintainer
+description: "Get my changes to the people who use my software, in a form they can trust."
+job-map:
+  define: "Decide which changes are ready for users, and how much assurance they need, given what a bad version could harm."
+  locate: "Know every place users get the software, and what each needs before it can offer a new version."
+  prepare: "Turn the changes into the forms users install."
+  confirm: "Make sure that what users will get works, and that whoever must vouch for it has."
+  execute: "Make the new version available everywhere users get the software."
+  monitor: "Know whether users can get the new version yet, and notice when something stops it."
+  modify: "Put right what stopped the new version reaching users, or withdraw it before it reaches them."
+  conclude: "Be able to show what users got, what it was made from, and who vouched for it."
+outcomes:
+  - "1":
+      importance: 1
+      statement: "Minimize the likelihood that users get something other than what was checked."
+  - "2":
+      importance: 2
+      statement: "Minimize the likelihood that a new version reaches users in some places but not others without the maintainer knowing."
+  - "3":
+      importance: 3
+      statement: "Minimize the time from a change being ready to every user being able to get it."
+  - "4":
+      importance: 4
+      statement: "Minimize the likelihood that a new version reaches users without the assurance the maintainer chose for it."
+  - "5":
+      importance: 5
+      statement: "Minimize the time it takes to find out whether users can get a new version yet, and what it is waiting on."
+  - "6":
+      importance: 6
+      statement: "Minimize the effort to put right a new version that stopped short of some users, without redoing what already reached the others."
+  - "7":
+      importance: 7
+      statement: "Increase the ability to show, for any version users have, what it was made from and who vouched for it."
+  - "8":
+      importance: 8
+      statement: "Minimize the effort the maintainer spends getting changes to users rather than making the changes."

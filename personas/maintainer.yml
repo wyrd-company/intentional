@@ -1,0 +1,29 @@
+$schema: https://refinery.systems/ontology/persona
+relationships:
+  references:
+    - communicate-what-each-release-changes
+    - deliver-changes-users-can-trust
+    - contributor
+    - dependent
+    - approver
+description: "A developer who owns and releases software in more than one language or package ecosystem, across one repository or many, as a solo developer or in a small organization. They write the software and also run its releases. Each repository releases to several destinations: package registries such as npm and crates.io, package indexes such as a Homebrew tap or WinGet, container registries, and Cloudflare deployments with staging and production environments. They want one consistent way to release everything they own, with each release carrying accountability and provenance proportionate to what the software can reach, and they increasingly work alongside coding agents that make and describe changes for them."
+goals:
+  - "Release everything they own the same way, whatever its language or ecosystem, without designing each repository's release process from scratch."
+  - "Have each release say accurately what it changes, so the people who depend on it can trust it."
+  - "Know what each change was meant to do without reconstructing it at release time."
+  - "Keep their own release process, and add to it rather than replace it."
+  - "Choose how much accountability each repository's releases carry, and change that choice as the repository matures."
+  - "Know where each release is, what it is waiting on, and when a step fails."
+  - "Rerun a failed step and continue the release, without starting over."
+  - "Show what shipped, from which commit, and who approved it."
+frustrations:
+  - "A release tool that works well for one ecosystem cannot be used for another, so each language ends up with its own practice."
+  - "Commit messages say how a change was made, not what it means for users, so release notes and the significance of a release are pieced together after the fact."
+  - "A misjudged release, such as a breaking change shipped as a fix, is found by the people who depend on it."
+  - "Tools that rewrite their files or take over steps they want to own."
+  - "One release workflow that does everything grows too large to follow, change or rerun in parts."
+  - "A package takes time to appear after it is published, so a release workflow either waits idle or moves on without knowing it arrived."
+  - "On GitHub Free, a private repository has no approval gate before production."
+  - "Credentials for each destination are scattered across repositories and services."
+  - "Rerunning a failed step means working out by hand which steps already succeeded and what to start next."
+  - "Building accountability, such as approvals and provenance, means designing and maintaining it alone."
