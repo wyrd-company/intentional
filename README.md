@@ -17,7 +17,7 @@ This repository is the product documents repo for Intentional, providing context
 
 The tool supports npm, Cargo, Pub, PEP 621 Python projects, MSBuild projects, Go modules, Dev Container Features and Templates, and arbitrary JSON, TOML, and YAML version fields. It writes release state in the working tree and creates annotated tags.
 
-Intentional Release takes a version from its tag to everywhere your users get it, with as much accountability as you choose: a chain of small release workflows builds each release once, and the Intentional Release service stages and tests that build, holds production for approval when you want one, and publishes the same build everywhere. [intentional-release](https://github.com/wyrd-company/intentional-release) says how to adopt it.
+Intentional Release takes a version from its tag to everywhere your users get it. You adopt a chain of small release workflows from a template, and the Intentional Release service follows each release from its version tag through the workflows that build, stage, smoke test and publish it, starting each next step for you. Each repository chooses a level on an accountability ladder. The template offers the Tracked level; the Proven and Gated levels, which add your own release signer and a person approving production, are designed but not yet offered. [intentional-release](https://github.com/wyrd-company/intentional-release) says how to adopt the template.
 
 ## Product documents
 
