@@ -1,0 +1,14 @@
+$schema: https://refinery.systems/ontology/persona
+relationships:
+  references:
+    - hand-over-a-change-whose-purpose-is-clear
+    - maintainer
+description: "Anyone who makes a change to the software and hands it over for review: the maintainer themselves, another developer, or a coding agent working for either. They know best what the change is meant to do, and are the one who can say so most accurately at the moment they make it."
+goals:
+  - "Say what a change is meant to do, and how much it matters to users, while it is fresh."
+  - "Have a reviewer, human or agent, check the change against what they said it does."
+  - "Follow one convention for describing changes across every project they work on."
+frustrations:
+  - "What a change means for users is left for someone else to guess later, often wrongly."
+  - "Each project has its own way to describe changes, or none."
+  - "For a coding agent: conventions that live in people's heads rather than in something it can read and follow."

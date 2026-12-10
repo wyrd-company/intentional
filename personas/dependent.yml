@@ -1,0 +1,13 @@
+$schema: https://refinery.systems/ontology/persona
+relationships:
+  references:
+    - take-up-a-new-release-safely
+    - maintainer
+description: "A person who depends on the software: a developer who uses it as a library or tool, or an operator who runs it. They decide whether and when to take up each new release, mostly from what the release says about itself."
+goals:
+  - "Tell from a release's identity and description whether taking it up is safe."
+  - "Take up fixes and features without being surprised by breaking changes."
+  - "Know which release they are on and what it contains."
+frustrations:
+  - "A release that breaks things while presenting itself as a minor change or a fix."
+  - "Release notes that are missing, vague, or written as a list of commits."

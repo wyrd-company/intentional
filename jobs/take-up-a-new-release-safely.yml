@@ -1,0 +1,28 @@
+$schema: https://refinery.systems/ontology/job-to-be-done
+relationships:
+  references:
+    - dependent
+    - intentional-cli
+description: "Decide whether and how to take up a new release of software I depend on, without being surprised by what it changes."
+job-map:
+  define: "Decide which releases of the software I depend on are worth taking up."
+  locate: "Find out that a new release exists and what it changes."
+  prepare: "Judge from what the release says about itself whether taking it up will break anything of mine."
+  confirm: "Check that the release is what it claims to be."
+  execute: "Take up the release."
+  monitor: "Notice whether anything of mine behaves differently after taking it up."
+  modify: "Go back to the previous release, or adapt my own work, when the release changes more than it said."
+  conclude: "Know which release I am on and what it contains."
+outcomes:
+  - "1":
+      importance: 1
+      statement: "Minimize the likelihood that a release breaks something of mine without having said it might."
+  - "2":
+      importance: 2
+      statement: "Minimize the time to understand what a new release changes for me."
+  - "3":
+      importance: 3
+      statement: "Minimize the likelihood that I skip a release I needed because I could not tell what it contained."
+  - "4":
+      importance: 4
+      statement: "Increase the ability to confirm that the release I took is the one that was described."

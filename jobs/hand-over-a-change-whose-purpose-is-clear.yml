@@ -1,0 +1,32 @@
+$schema: https://refinery.systems/ontology/job-to-be-done
+relationships:
+  references:
+    - contributor
+    - maintainer
+    - intentional-cli
+description: "Hand over a change so that whoever reviews and releases it understands what it is meant to do and how much it matters to the people who depend on the software."
+job-map:
+  define: "Decide what the change should do for the people who use the software."
+  locate: "Find the parts of the software the change touches and who depends on them."
+  prepare: "Make the change, and state concisely what it is meant to do and how significant it is."
+  confirm: "Check that the change does what was stated, before handing it over."
+  execute: "Hand the change over, with its stated purpose, for review."
+  monitor: "Know whether the reviewer agrees with the stated purpose and significance."
+  modify: "Revise the change or its stated purpose when review finds they differ."
+  conclude: "Know the change will reach users described as it was meant."
+outcomes:
+  - "1":
+      importance: 1
+      statement: "Minimize the likelihood that a reviewer accepts a change that does something other than what was intended."
+  - "2":
+      importance: 2
+      statement: "Minimize the effort for a reviewer to understand what a change is meant to do and how significant it is."
+  - "3":
+      importance: 3
+      statement: "Minimize the likelihood that the contributor's knowledge of what a change means is lost once the change is accepted."
+  - "4":
+      importance: 4
+      statement: "Minimize the effort to state a change's purpose and significance in a form both people and software agents can read and check."
+  - "5":
+      importance: 5
+      statement: "Minimize the number of different conventions a contributor must learn to describe changes across the projects they contribute to."

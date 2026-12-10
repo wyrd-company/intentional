@@ -1,0 +1,42 @@
+$schema: https://refinery.systems/ontology/job-to-be-done
+relationships:
+  references:
+    - maintainer
+    - contributor
+    - dependent
+    - intentional-cli
+description: "Tell the people who depend on my software, accurately, what each new release changes for them."
+job-map:
+  define: "Decide what the next release will include, and when it is ready to go."
+  locate: "Gather every change made since the last release, by everyone who contributed, with what each was meant to do."
+  prepare: "Judge how significant each change is for the people who depend on the software, and describe it in their terms."
+  confirm: "Check that the significance and description given for each change match what the change actually does."
+  execute: "Mark the release with an identity that conveys its significance, and publish its description, the same way for everything the maintainer releases."
+  monitor: "Know at any moment what is waiting to be released and how significant the next release will be."
+  modify: "Correct a misjudged significance or description before the release goes out."
+  conclude: "Be able to show later which release contained which change, and that the record of it has not been altered."
+outcomes:
+  - "1":
+      importance: 1
+      statement: "Minimize the likelihood that a release is presented as less significant than its changes are, such as a breaking change released as a fix."
+  - "2":
+      importance: 2
+      statement: "Minimize the likelihood that a change reaches users without being described to them."
+  - "3":
+      importance: 3
+      statement: "Minimize the likelihood that what a change was meant to do is lost between when it is made and when it is released."
+  - "4":
+      importance: 4
+      statement: "Minimize the number of different release practices the maintainer must learn and keep up across the languages and ecosystems they work in."
+  - "5":
+      importance: 5
+      statement: "Minimize the likelihood that the same software, released through more than one ecosystem, is identified or described differently in each."
+  - "6":
+      importance: 6
+      statement: "Minimize the time the maintainer spends at release time working out what changed and how significant it was."
+  - "7":
+      importance: 7
+      statement: "Minimize the likelihood that a change's intended effect and its actual effect differ without anyone noticing before release."
+  - "8":
+      importance: 8
+      statement: "Increase the ability to show, for any release, exactly what it contained and that the record has not changed since."

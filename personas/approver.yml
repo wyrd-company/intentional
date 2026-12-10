@@ -1,0 +1,14 @@
+$schema: https://refinery.systems/ontology/persona
+relationships:
+  references:
+    - maintainer
+    - intentional-release
+description: "A person who approves a release for production after its build has been staged and tested. The approver has write access to the repository, or is one of its production environment's required reviewers, and may be its maintainer, a code owner, or a reviewer who does not work on it day to day. They decide from what the release contains and how its build did in staging."
+goals:
+  - "See what they are approving, including the version, its changes, and the result of every staging deployment and smoke test."
+  - "Approve the very build that will ship, with one press in GitHub."
+  - "Learn promptly that a release is waiting for them."
+frustrations:
+  - "An approval request arrives with no context, so approving means digging through workflow runs to find what changed."
+  - "Approving a deployment through GitHub's own environment rules needs GitHub Enterprise on a private repository."
+  - "What they approved is not always exactly what ships."

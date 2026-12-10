@@ -1,0 +1,47 @@
+$schema: https://refinery.systems/ontology/concept
+relationships:
+  references:
+    - intentional-release
+    - communicate-what-each-release-changes
+    - hand-over-a-change-whose-purpose-is-clear
+    - take-up-a-new-release-safely
+    - maintainer
+    - contributor
+    - dependent
+description: "Intentional is a release and versioning command line tool, `intentional`, for repositories that release in one package ecosystem or many. You declare what each change means when you make it, and Intentional computes the next version of everything the repository releases, writes those versions into your manifests and changelogs, and records each release as annotated Git tags that anyone can verify from Git alone. It versions and tags, and leaves commits, builds and publication to the release process around it, whether that is your own or Intentional Release."
+properties:
+  command-line-tool: "A single native executable, `intentional`, that needs only Git: no hosting platform, no service, and no credentials."
+  change-intents: "Small Markdown files, one for each change, that name the release units it affects, how significant it is (major, minor or patch), and the changelog text for it."
+  release-units: "The things that version and release together, each with one version, one changelog and one primary tag, which may project that version into one manifest, several, or none."
+  ecosystem-support: "Version projection for every package ecosystem a repository releases to, such as npm, Cargo, Pub, Python, MSBuild, Go modules and Dev Containers, and for any JSON, TOML or YAML version field, without reformatting anything else in the file."
+  tag-records: "Annotated Git tags that bind each release's version, commit, Intentional version and plan digest, and are the authority for what was released."
+  release-plan: "A canonical, digest-bound description of the next release, previewed before anything is written and carried through to the tags it creates."
+  release-model: "A committed, schema-identified description of a repository's release units, projections, tags and dependencies, which release processes read instead of rediscovering the repository."
+  agent-guide: "A complete workflow guide for coding agents, embedded in each installed version and printed as a ready-to-install `SKILL.md`, so an agent's instructions always match the tool it runs."
+  install-channels: "Installation wherever a developer or a workflow already gets its tools: Homebrew, crates.io, npm and npx, verifiable release archives, and a GitHub Action."
+features:
+  declare-changes: "Records the intended version effect and changelog text of a change as an intent file, from flags or from prompts."
+  preview-releases: "Shows pending intents, the current versions read from tags, the next versions they lead to, and any drift between manifests and tags."
+  check-in-ci: "Validates configuration, intents, tag records and committed manifest versions, so continuous integration fails on a release problem before it ships."
+  apply-releases: "Writes the next versions into every manifest and changelog, and consumes the intents, in one planned operation that can be previewed with a dry run."
+  tag-releases: "Creates the annotated tags that establish a release, in a deterministic order, including tags that wait until publication has happened."
+  verify-releases: "Checks any past release from any of its tags, offline from Git history alone, and reports each failure with a stable code."
+  stamp-build-versions: "Writes an ephemeral prerelease or build version into a build without committing it."
+  release-on-channels: "Releases prereleases such as release candidates on named channels, keeping the intents pending until the final release."
+  graduate-to-1-0-0: "Moves a release unit from 0.x to 1.0.0 only through an explicit graduation intent, never by accident."
+  coordinate-related-units: "Keeps dependent and grouped release units in step, with fixed and linked release groups and dependency propagation."
+  initialize-a-repository: "Discovers the manifests in an existing repository, proposes release units with the evidence for each, and sets them up once you resolve the choices, including repositories that have released before."
+  adopt-from-changesets: "Takes over a repository that uses Changesets, converting its pending changes and comparing results until the handoff is safe."
+benefits:
+  - "What changed and why it matters is decided when the change is made, by the person who made it, not reconstructed at release time."
+  - "One tool versions a repository that releases in several ecosystems at once, instead of one tool for each."
+  - "Anyone can check what was released, and from what, using Git alone."
+  - "Manifests stay as you wrote them, with only their version fields changed."
+  - "It fits whatever release process you already have, because it only versions and tags."
+  - "Coding agents run releases correctly, from a guide that always matches the installed version."
+  - "Paired with Intentional Release, a declared change goes all the way to everywhere your users get it."
+exclusions:
+  - "Commits, pushes, publication to registries, pull requests and other hosting-platform operations, which belong to the release process around it."
+  - "Generating or running CI workflows; the CLI writes the Release Model, and a release process reads it."
+  - "Building, signing and uploading software."
+  - "Fixes for earlier compatibility lines; only the current line is maintained."

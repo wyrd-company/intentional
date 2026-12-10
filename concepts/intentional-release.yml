@@ -1,0 +1,34 @@
+$schema: https://refinery.systems/ontology/concept
+relationships:
+  references:
+    - intentional-cli
+    - deliver-changes-users-can-trust
+    - maintainer
+    - approver
+description: Intentional Release takes a version from tag to everywhere your users get it, with as much accountability as you choose. You adopt a set of small, ready-made release workflows for your repository and connect it to the Intentional Release service. The service follows each release from the moment it is tagged. Your workflows build it once. The service has that one build staged and tested, packages included, and asks a person to approve production when you want one. It then sends the same build everywhere, starting each next step for you and waiting until each package is available. You decide how much proof and ceremony your releases carry, and the service provides it, so you do not have to design and build your own release glue.
+properties:
+  small-release-workflows: A chain of short workflows, one for each step of a release, that you adopt by answering a few questions about what you release and where.
+  release-service: A service that follows every release from start to finish, and knows at each moment what it is waiting on.
+  accountability-ladder: Four levels of accountability, from versioned releases to releases a person approves, and you choose the one each repository climbs to.
+  release-status-where-you-work: Each release's progress, approval and recovery, in the place you already work, with nothing new for your approvers to learn.
+  your-choice-of-release-signer: "Your choice of who makes your release commits and tags: Intentional Release, or your own GitHub App with its key kept where you keep it."
+  intentional-versions: Versions, changelogs and tags from Intentional's intents, the same ones the Intentional command line gives you.
+features:
+  release-everywhere-from-one-tag: Takes one tagged version to every registry, package index and environment the repository releases to.
+  wait-for-packages-to-appear: Confirms that each published package is really available to the people who install it, however long the registry takes.
+  test-before-you-publish: Tests each package from the very file that will be published, before anyone can install it.
+  ship-what-you-tested: Builds each release once, and ships the build that staging tested.
+  hold-production-for-approval: Holds a release until its build has passed staging and someone you trust approves production, with one press in GitHub.
+  recover-from-a-failed-step: Shows which step failed and runs it again, without starting the release over.
+  prove-what-was-released: Records who made each release, from which commit and workflow, and what was checked along the way.
+  adopt-from-an-interview: Sets a repository up from an interview, and lists the setup its answers call for.
+benefits:
+  - The waiting, checking, approving and handing off between release steps is done for you, rather than written into every repository.
+  - Each repository carries the proof and ceremony its owner wants, from none to a person approving every production release.
+  - A slow registry or a failed step holds a release in place, where it can be seen and retried.
+  - Approval gates work for private repositories on any GitHub plan, and can use GitHub's own environment reviewers where your plan has them.
+  - More than one way to each level of accountability, so a repository adds the ceremony it wants in the way that suits it.
+exclusions:
+  - Building, signing and uploading your software, which your own workflows do.
+  - Protecting a repository's release process from its own owner.
+  - Changing a repository's accountability level as it matures, which is the owner's own practice.
