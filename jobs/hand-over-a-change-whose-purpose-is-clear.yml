@@ -1,9 +1,9 @@
 $schema: https://refinery.systems/ontology/job-to-be-done
 relationships:
+  articulates: intentional-cli
   references:
     - contributor
     - maintainer
-    - intentional-cli
 description: "Hand over a change so that whoever reviews and releases it understands what it is meant to do and how much it matters to the people who depend on the software."
 job-map:
   define: "Decide what the change should do for the people who use the software."

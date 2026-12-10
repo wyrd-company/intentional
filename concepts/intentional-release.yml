@@ -1,8 +1,11 @@
 $schema: https://refinery.systems/ontology/concept
 relationships:
-  references:
+  builds-on:
     - intentional-cli
-    - deliver-changes-users-can-trust
+  assumes:
+    - check-run-buttons-show-on-a-commit  # https://github.com/wyrd-company/intentional-release/blob/main/docs/assumptions/check-run-buttons-show-on-a-commit.yml
+    - cargo-package-is-reproducible  # https://github.com/wyrd-company/intentional-release/blob/main/docs/assumptions/cargo-package-is-reproducible.yml
+  references:
     - maintainer
     - approver
 description: Intentional Release takes a version from tag to everywhere your users get it, with as much accountability as you choose. You adopt a set of small, ready-made release workflows for your repository and connect it to the Intentional Release service. The service follows each release from the moment it is tagged. Your workflows build it once. The service has that one build staged and tested, packages included, and asks a person to approve production when you want one. It then sends the same build everywhere, starting each next step for you and waiting until each package is available. You decide how much proof and ceremony your releases carry, and the service provides it, so you do not have to design and build your own release glue.
