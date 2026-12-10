@@ -1,6 +1,6 @@
 # Intentional
 
-This is Intentional's product repository. It holds the design documents that span the product's components: the concept of each component, the jobs to be done, the personas and the terms the components share, with the logo and brand images. It holds no code and runs no workflows.
+This is Intentional's product repository. It holds the design documents that span the product's components: the concept of each component, the jobs to be done, the personas and the terms the components share, with the logo and brand images. It is documentation only: it holds no code, and its one workflow checks pull requests with `task check`.
 
 Each component's code and its own design documents are in its repository. Make component changes there:
 
