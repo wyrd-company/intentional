@@ -6,4 +6,4 @@ relationships:
     - release-unit
     - tag-record
 title: Release
-description: "One version of one or more release units of a repository, identified by the repository and its version tag. A release exists once Intentional has created the annotated tags of its version commit."
+description: "A set of release units of a repository released together, each at its own new version, identified by the repository and the release's version tag, the tag of its first release unit. A release exists once Intentional has created the annotated identity tags of its release commit; a tag that waits for a later phase, such as publication, joins the release when that phase happens."

@@ -4,4 +4,4 @@ relationships:
     - intentional-cli
     - release
 title: Tag record
-description: "The message of an annotated Git tag that Intentional creates. It binds the tag's version to its commit, the Intentional version that produced it and the digest of the plan it came from, so the release can be verified from Git alone."
+description: "The protocol message of every annotated Git tag that Intentional creates. Together with its tag, it binds the tag's version to the tagged commit, the Intentional version that produced it, and the digest of the release plan or initialization baseline it came from, so a release can be verified from Git alone."

@@ -10,9 +10,9 @@ Each component's code and its own design documents are in its repository. Make c
 
 ## Glossary
 
-- [Release](terms/release.yml): one version of one or more release units, identified by the repository and its version tag.
+- [Release](terms/release.yml): a set of release units released together, each at its own version, identified by the repository and the release's version tag.
 - [Release unit](terms/release-unit.yml): one thing a repository versions and releases together, with one version, changelog and primary tag.
-- [Change intent](terms/change-intent.yml): a file, one for each change, naming the release units it affects, its significance and its changelog text.
+- [Change intent](terms/change-intent.yml): a file that maps the release units a change affects to its significance, with its changelog text.
 - [Release model](terms/release-model.yml): the committed description of a repository's release units that release processes read.
 - [Tag record](terms/tag-record.yml): the message of an annotated tag Intentional creates, which makes a release verifiable from Git alone.
 

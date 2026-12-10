@@ -5,4 +5,4 @@ relationships:
     - release-unit
     - release
 title: Change intent
-description: "A Markdown file, one for each change, that names the release units the change affects, how significant it is for each (major, minor or patch), and its changelog text. It stays pending until a release consumes it."
+description: "A Markdown file in `.intentional/intents/`, identified by its filename, that maps each release unit a change affects to its significance (major, minor or patch) and carries the change's changelog text. A pending change intent can be revised or withdrawn; a release without a channel consumes it, and a release on a channel leaves it pending."
