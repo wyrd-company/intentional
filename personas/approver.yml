@@ -3,10 +3,10 @@ relationships:
   references:
     - maintainer
     - intentional-release
-description: "A person who approves a release for production after its build has been staged and tested. The approver has write access to the repository, or is one of its production environment's required reviewers, and may be its maintainer, a code owner, or a reviewer who does not work on it day to day. They decide from the release tag, the Phase 1 build run's smoke-test and pre-production deployment results, and the staged files."
+description: "A person who approves a release for production after its build has been staged and tested. The approver has write access to the repository, or is one of its production environment's required reviewers, and may be its maintainer, a code owner, or a reviewer who does not work on it day to day. They decide from the release tag, the smoke-test and pre-production deployment results in the release run, and the staged artifacts."
 goals:
-  - "See what they are approving on the check run or deployment review: the release tag, the commit, the Phase 1 build run with its smoke-test and pre-production deployment results, and the staged files and digests."
-  - "Approve or abandon the exact staged build that will ship, with one press in GitHub."
+  - "See the supporting evidence before approving: on the Intentional Release service check run, the release tag, commit, Phase 1 build run link, pre-production verification summary and staged file digests; on a GitHub environment deployment review, the waiting Release run's logs, summaries and staging results."
+  - "Approve or abandon the staged release directly from GitHub—with one press (**Approve production** or **Abandon**) on the Intentional Release check run, or through GitHub's native deployment review for environment-gated jobs."
   - "Find waiting releases promptly without polling workflow runs by hand."
 frustrations:
   - "An approval request arrives with no link to the build run or staged artifacts, so approving means digging through workflow runs to verify what passed."
