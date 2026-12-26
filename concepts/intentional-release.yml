@@ -8,7 +8,7 @@ relationships:
   references:
     - maintainer
     - approver
-description: Intentional Release takes a version from tag to everywhere your users get it through a standalone chain of GitHub Actions workflows rendered for your repository. Each release builds from the tagged commit, stages its artifacts with digests, runs smoke tests on publish targets and live verification on pre-production Cloudflare environments, and then publishes the smoke-tested artifacts to every configured target and deploys each environment's staged bundle in order. When a repository requires human approval before production, it uses either GitHub's own environment reviewers or the optional approval service (`release.intentional.foo`), which posts a check run on the tagged commit so an approver can promote or abandon the release with one press in GitHub.
+description: Intentional Release takes a version from tag to everywhere your users get it through a standalone chain of GitHub Actions workflows rendered for your repository. Each release builds from the tagged commit, stages its artifacts with digests, runs smoke tests on publish targets, deploys each pre-production Cloudflare environment's staged bundle and verifies that live deployment in order, and then deploys production's staged bundle and publishes the smoke-tested artifacts to every configured target. When a repository requires human approval before production, it uses either GitHub's own environment reviewers or the optional approval service (`release.intentional.foo`), which posts a check run on the tagged commit so an approver can promote or abandon the release with one press in GitHub.
 properties:
   small-release-workflows: A chain of short GitHub Actions workflows, one for each step of a release, rendered for your repository from a Toha interview about what you release and where.
   optional-approval-service: An optional approval service (`release.intentional.foo`) for repositories that want human approval before production without GitHub Enterprise environment reviewers, using a GitHub check run on the tagged commit.
@@ -19,14 +19,14 @@ features:
   release-everywhere-from-one-tag: Takes one tagged version to every package registry, package index, container registry, GitHub Release and Cloudflare deployment the repository releases to.
   wait-for-packages-to-appear: Confirms inside the release workflow that each published package is available to install before downstream targets depend on it.
   test-before-you-publish: Smoke-tests each staged package, container image candidate and Dev Container Feature candidate before publishing the release version or promoting its release tags.
-  ship-what-you-tested: Builds each release from the tagged commit, stages its artifacts with digests, ships the exact smoke-tested artifacts to publish targets, and deploys each Cloudflare environment's own staged bundle after pre-production verification passes.
+  ship-what-you-tested: Builds each release from the tagged commit, stages its artifacts with digests, ships the exact smoke-tested artifacts to publish targets, and for Cloudflare deployments deploys each pre-production environment's staged bundle and runs its live verification in order before deploying production's staged bundle.
   hold-production-for-approval: Holds production publishing and deployment until staging passes and someone you trust approves, through GitHub environment reviewers or a check run from `release.intentional.foo`.
   recover-from-a-failed-step: Lets you re-run failed release jobs in GitHub Actions so completed jobs carry over without rebuilding or starting the release over.
   prove-what-was-released: Records who made each release, from which commit and workflow, and what was checked along the way, with trusted publishing and provenance where supported.
   adopt-from-an-interview: Renders a repository's release workflows from a Toha interview, and lists the exact setup its answers call for.
 benefits:
   - The staging, smoke-testing, approving and publishing glue is rendered from a maintained template rather than written and maintained separately in every repository.
-  - Publish targets ship the exact artifacts that passed staging and smoke tests in dependency order, and Cloudflare deployments verify pre-production environments in order before deploying production's staged bundle.
+  - Publish targets ship the exact artifacts that passed staging and smoke tests in dependency order, and Cloudflare deployments deploy and verify each pre-production environment's staged bundle in order before deploying production's staged bundle.
   - Approval gates work for private repositories on any GitHub plan through `release.intentional.foo`, and use GitHub's own environment reviewers where your plan has them.
   - A failed publishing job can be re-run in GitHub Actions so completed jobs carry over without rebuilding or starting the release over.
 exclusions:
