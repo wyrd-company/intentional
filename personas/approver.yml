@@ -3,12 +3,12 @@ relationships:
   references:
     - maintainer
     - intentional-release
-description: "A person who approves a release for production after its build has been staged and tested. The approver has write access to the repository, or is one of its production environment's required reviewers, and may be its maintainer, a code owner, or a reviewer who does not work on it day to day. They decide from what the release contains and how its build did in staging."
+description: "A person who approves a release for production after its build has been staged and tested. The approver has write access to the repository, or is one of its production environment's required reviewers, and may be its maintainer, a code owner, or a reviewer who does not work on it day to day. They decide from the release tag, the smoke-test and pre-production deployment results in the release run, and the staged artifacts."
 goals:
-  - "See what they are approving, including the version, its changes, and the result of every staging deployment and smoke test."
-  - "Approve the very build that will ship, with one press in GitHub."
-  - "Learn promptly that a release is waiting for them."
+  - "See the supporting evidence before approving: on the Intentional Release service check run, the release tag, commit, Phase 1 build run link, pre-production verification summary and staged file digests; on a GitHub environment deployment review, the waiting Release run's logs, summaries and staging results."
+  - "Act on a waiting release directly from GitHub: approve or abandon it with one press (**Approve production** or **Abandon**) on the Intentional Release service check run, or approve or reject environment-gated jobs through GitHub's native deployment review (and run the **Abandon release** workflow separately when abandoning a release on the native path)."
+  - "Find waiting releases promptly without polling workflow runs by hand."
 frustrations:
-  - "An approval request arrives with no context, so approving means digging through workflow runs to find what changed."
+  - "An approval request arrives with no link to the build run or staged artifacts, so approving means digging through workflow runs to verify what passed."
   - "Approving a deployment through GitHub's own environment rules needs GitHub Enterprise on a private repository."
-  - "What they approved is not always exactly what ships."
+  - "What they approved is not always the exact build that ships."

@@ -6,14 +6,14 @@ relationships:
     - contributor
     - dependent
     - approver
-description: "A developer who owns one repository or many, as a solo developer or in a small organization, and both writes the software and runs its releases. Their software may be in one language or package ecosystem or several, and a repository may release to several destinations: package registries such as npm and crates.io, package indexes such as a Homebrew tap or WinGet, container registries, and Cloudflare deployments with staging and production environments. They may work alongside coding agents that make and describe changes for them. They want one consistent way to release everything they own, with each release carrying accountability and provenance proportionate to what the software can reach."
+description: "A developer who owns one repository or many, as a solo developer or in a small organization, and both writes the software and runs its releases. Their software may be in one language or package ecosystem or several, and a repository may release to several destinations: package registries such as npm and crates.io, package indexes such as a Homebrew tap or WinGet, Linux package repositories, container registries, Dev Container Features, GitHub Releases, and Cloudflare Workers or static sites with staging and production environments. They may work alongside coding agents that make and describe changes for them. They want one consistent way to release everything they own, with each release built once, verified before publication, and approved before production when the repository requires it."
 goals:
   - "Release everything they own the same way, whatever its language or ecosystem, without designing each repository's release process from scratch."
   - "Have each release say accurately what it changes, so the people who depend on it can trust it."
   - "Know what each change was meant to do without reconstructing it at release time."
   - "Keep their own release process, and add to it rather than replace it."
-  - "Choose how much accountability each repository's releases carry, and change that choice as the repository matures."
-  - "Know where each release is, what it is waiting on, and when a step fails."
+  - "Add human approval before production when a repository needs it, without rewriting its release workflows."
+  - "See which release step succeeded, failed, or is waiting for approval in GitHub."
   - "Rerun a failed step and continue the release, without starting over."
   - "Show what shipped, from which commit, and who approved it."
 frustrations:
@@ -22,8 +22,8 @@ frustrations:
   - "A misjudged release, such as a breaking change shipped as a fix, is found by the people who depend on it."
   - "Tools that rewrite their files or take over steps they want to own."
   - "One release workflow that does everything grows too large to follow, change or rerun in parts."
-  - "A package takes time to appear after it is published, so a release workflow either waits idle or moves on without knowing it arrived."
+  - "Downstream targets such as package indexes fail when they run before an upstream registry has finished indexing the new package."
   - "On GitHub Free, a private repository has no approval gate before production."
   - "Credentials for each destination are scattered across repositories and services."
   - "Rerunning a failed step means working out by hand which steps already succeeded and what to start next."
-  - "Building accountability, such as approvals and provenance, means designing and maintaining it alone."
+  - "Wiring approvals, trusted publishing and provenance means designing and maintaining bespoke release glue in every repository."
